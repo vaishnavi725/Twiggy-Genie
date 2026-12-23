@@ -84,10 +84,26 @@ export const en = {
 
   // Orders Page
   ordersTitle: 'Orders & Live Tracking',
+  ordersSubtitle: 'Cancellation permitted only in PLACED or ACCEPTED state.',
   refresh: 'Refresh',
   cancel: 'Cancel',
   loadingOrders: 'Loading orders...',
   noOrders: 'No orders yet. Ask Genie to prepare your first Safe Basket!',
+
+  // Profile Page
+  profileEyebrow: 'Hard Safety Baseline',
+  profileTitle: 'Profile & Safety Preferences',
+  dietLabel: 'Diet',
+  cityLabel: 'City',
+  defaultBudgetLabel: 'Default Budget (₹)',
+  declaredAllergensLabel: 'Declared Allergens (UNKNOWN dishes excluded automatically)',
+  saveSafetyRules: 'Save safety rules',
+  profileSaved: 'Safety profile saved.',
+  deliveryAddressesTitle: 'Delivery Addresses',
+  addressLabelPlaceholder: 'Label',
+  streetAddressPlaceholder: 'Street address',
+  noSavedAddress: 'No saved address — ETA uses documented default centroid for {city}.',
+  defaultBadge: '(DEFAULT)',
 
   // Chef Home
   skip: 'Skip',

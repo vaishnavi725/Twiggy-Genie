@@ -47,9 +47,7 @@ export function OrdersPage() {
             Dispatch Telemetry
           </div>
           <h1 className="font-display text-3xl font-bold text-bone">{t('ordersTitle')}</h1>
-          <p className="text-xs text-bone-muted">
-            Cancellation permitted only in <span className="tabular-mono text-bone">PLACED</span> or <span className="tabular-mono text-bone">ACCEPTED</span> state.
-          </p>
+          <p className="text-xs text-bone-muted">{t('ordersSubtitle')}</p>
         </div>
         <button
           onClick={load}
@@ -66,10 +64,10 @@ export function OrdersPage() {
       )}
 
       {loading && orders.length === 0 ? (
-        <div className="rounded-xl border border-steel bg-surface p-6 text-xs text-bone-dim">Loading orders...</div>
+        <div className="rounded-xl border border-steel bg-surface p-6 text-xs text-bone-dim">{t('loadingOrders')}</div>
       ) : orders.length === 0 ? (
         <div className="rounded-xl border border-steel bg-surface p-6 text-xs text-bone-dim">
-          No orders yet. Ask Genie to prepare your first Safe Basket!
+          {t('noOrders')}
         </div>
       ) : (
         orders.map((o) => {

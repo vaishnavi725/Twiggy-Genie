@@ -120,13 +120,13 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && loadRestaurants()}
-              placeholder="Search name..."
+              placeholder={t('searchPlaceholder')}
               className="w-36 bg-transparent px-2 py-2 text-xs text-bone outline-none placeholder:text-bone-dim"
             />
           </div>
           <label className="tabular-mono flex items-center gap-1.5 rounded-lg border border-steel bg-surface px-3 py-2 text-[11px] font-medium text-bone-muted">
             <input type="checkbox" checked={openOnly} onChange={(e) => setOpenOnly(e.target.checked)} className="accent-emeraldv" />
-            OPEN NOW
+            {t('openNow')}
           </label>
         </div>
       </div>
@@ -148,7 +148,7 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
         >
           <div className="space-y-0.5">
             <div id="replace-cart-title" className="font-semibold text-hazard">
-              Switch restaurant and replace cart?
+              {t('switchRestaurantTitle')}
             </div>
             <p className="text-bone-muted">
               {replacePrompt.message} Replace your current cart with{' '}
@@ -162,14 +162,14 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
               onClick={() => setReplacePrompt(null)}
               className="rounded-lg border border-steel bg-canvas px-3 py-1.5 text-[11px] font-semibold text-bone-muted hover:border-bone-dim hover:text-bone"
             >
-              Keep current cart
+              {t('keepCart')}
             </button>
             <button
               type="button"
               onClick={() => handleAdd(replacePrompt.dish, true)}
               className="rounded-lg bg-molten px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.05em] text-canvas hover:bg-molten-dark"
             >
-              Replace cart
+              {t('replaceCart')}
             </button>
           </div>
         </div>
@@ -179,9 +179,9 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
         {/* Restaurant cards with dark-studio imagery & overlays */}
         <div className="space-y-3 lg:col-span-2">
           {loading ? (
-            <div className="rounded-xl border border-steel bg-surface p-6 text-xs text-bone-dim">Loading restaurants...</div>
+            <div className="rounded-xl border border-steel bg-surface p-6 text-xs text-bone-dim">{t('loadingRestaurants')}</div>
           ) : restaurants.length === 0 ? (
-            <div className="rounded-xl border border-steel bg-surface p-6 text-xs text-bone-dim">No matching restaurants.</div>
+            <div className="rounded-xl border border-steel bg-surface p-6 text-xs text-bone-dim">{t('noMatchingRestaurants')}</div>
           ) : (
             restaurants.map((r) => {
               const isSelected = selected?.id === r.id
@@ -261,7 +261,7 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
           {!selected ? (
             <div className="flex h-72 flex-col items-center justify-center rounded-2xl border border-dashed border-steel bg-surface/60 text-center text-xs text-bone-dim">
               <Utensils className="mb-2 h-8 w-8 text-steel" />
-              Select a restaurant to inspect its safety-audited menu.
+              {t('selectRestaurantHint')}
             </div>
           ) : (
             <div className="rounded-2xl border border-steel bg-surface p-5 shadow-panel">
