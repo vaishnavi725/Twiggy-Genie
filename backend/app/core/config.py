@@ -49,6 +49,7 @@ class Settings(BaseSettings):
     # Documented commerce & delivery defaults
     delivery_fee_inr: int = Field(default=29, ge=0)
     delivery_speed_kmh: float = Field(default=25.0, gt=0)
+    max_delivery_distance_km: float = Field(default=50.0, gt=0)
     confirmation_ttl_seconds: int = Field(default=300, gt=0)
     high_value_threshold_inr: int = Field(default=2000, gt=0)
     max_item_quantity: int = Field(default=50, ge=1)

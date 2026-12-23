@@ -30,7 +30,10 @@ from app.schemas.order import (
 )
 from app.services.audit_service import AuditService
 from app.services.cart_service import CartService
-from app.services.eta_service import calculate_eta_minutes, resolve_user_location
+from app.services.eta_service import (
+    evaluate_delivery_feasibility,
+    resolve_user_location,
+)
 
 
 class OrderService:
@@ -321,19 +324,26 @@ class OrderService:
             raise GuardrailViolationError("BUDGET_EXCEEDED", budget_res.reason)
 
         addr = self.users.get_address(user_id, conf.address_id) if conf.address_id else self.users.get_default_address(user_id)
+        delivery_city = addr.city if addr else profile.city
         u_lat, u_lng, addr_text, _ = resolve_user_location(
             address_lat=addr.lat if addr else None,
             address_lng=addr.lng if addr else None,
             address_text=addr.line1 if addr else None,
-            profile_city=profile.city,
+            profile_city=delivery_city,
         )
-        eta_min, _ = calculate_eta_minutes(
-            max_prep_minutes=max_prep,
+        delivery_check = evaluate_delivery_feasibility(
+            restaurant_name=rest.name,
+            restaurant_city=rest.city,
             rest_lat=rest.lat,
             rest_lng=rest.lng,
+            delivery_city=delivery_city,
             user_lat=u_lat,
             user_lng=u_lng,
+            max_prep_minutes=max_prep,
         )
+        if not delivery_check.allowed:
+            raise GuardrailViolationError(delivery_check.code, delivery_check.reason)
+        eta_min = delivery_check.eta_minutes
 
         # Atomically consume confirmation and create order
         conf.used_at = now_utc

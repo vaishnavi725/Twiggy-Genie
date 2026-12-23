@@ -14,7 +14,10 @@ from app.repositories.catalog_repo import CatalogRepository
 from app.repositories.user_repo import UserRepository
 from app.schemas.cart import CartItemOut, CartSummaryOut, SafeBasketCheck
 from app.services.audit_service import AuditService
-from app.services.eta_service import calculate_eta_minutes, resolve_user_location
+from app.services.eta_service import (
+    evaluate_delivery_feasibility,
+    resolve_user_location,
+)
 
 
 class CartService:
@@ -110,6 +113,48 @@ class CartService:
                     "dish_id": dish.id,
                     "conflicts": list(a_res.conflicts),
                     "unknown_allergens": a_res.unknown_allergens,
+                },
+            )
+
+        addr = self.users.get_default_address(user_id)
+        delivery_city = addr.city if addr else profile.city
+        u_lat, u_lng, _, _ = resolve_user_location(
+            address_lat=addr.lat if addr else None,
+            address_lng=addr.lng if addr else None,
+            address_text=addr.line1 if addr else None,
+            profile_city=delivery_city,
+        )
+        delivery_check = evaluate_delivery_feasibility(
+            restaurant_name=rest.name,
+            restaurant_city=rest.city,
+            rest_lat=rest.lat,
+            rest_lng=rest.lng,
+            delivery_city=delivery_city,
+            user_lat=u_lat,
+            user_lng=u_lng,
+            max_prep_minutes=dish.prep_minutes,
+        )
+        if not delivery_check.allowed:
+            self.audit.record(
+                user_id=user_id,
+                event_type="cart_rejected_delivery_zone",
+                resource_type="dish",
+                resource_id=dish.id,
+                decision={
+                    "restaurant_city": rest.city,
+                    "delivery_city": delivery_city,
+                    "distance_km": delivery_check.distance_km,
+                    "code": delivery_check.code,
+                },
+            )
+            self.db.commit()
+            raise GuardrailViolationError(
+                delivery_check.code,
+                delivery_check.reason,
+                details={
+                    "restaurant_city": rest.city,
+                    "delivery_city": delivery_city,
+                    "distance_km": delivery_check.distance_km,
                 },
             )
 
@@ -240,11 +285,12 @@ class CartService:
             if address_id
             else self.users.get_default_address(user_id)
         )
+        delivery_city = addr.city if addr else profile.city
         u_lat, u_lng, _, eta_source = resolve_user_location(
             address_lat=addr.lat if addr else None,
             address_lng=addr.lng if addr else None,
             address_text=addr.line1 if addr else None,
-            profile_city=profile.city,
+            profile_city=delivery_city,
         )
 
         dish_ids = [ci.dish_id for ci in raw_items]
@@ -308,13 +354,17 @@ class CartService:
 
         delivery_fee = self.settings.delivery_fee_inr
         total_amount = subtotal + delivery_fee
-        eta_min, dist_km = calculate_eta_minutes(
-            max_prep_minutes=max_prep,
+        delivery_check = evaluate_delivery_feasibility(
+            restaurant_name=rest.name,
+            restaurant_city=rest.city,
             rest_lat=rest.lat,
             rest_lng=rest.lng,
+            delivery_city=delivery_city,
             user_lat=u_lat,
             user_lng=u_lng,
+            max_prep_minutes=max_prep,
         )
+        eta_min, dist_km = delivery_check.eta_minutes, delivery_check.distance_km
         budget_res = evaluate_budget(
             total_amount=total_amount,
             user_budget=profile.default_budget,
@@ -348,8 +398,8 @@ class CartService:
             ),
             SafeBasketCheck(
                 name="eta",
-                passed=True,
-                detail=f"Estimated delivery in {eta_min} min ({dist_km} km, speed {self.settings.delivery_speed_kmh} km/h).",
+                passed=delivery_check.allowed,
+                detail=delivery_check.reason,
             ),
         ]
         all_passed = all(c.passed for c in checks)

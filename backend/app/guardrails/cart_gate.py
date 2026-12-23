@@ -17,6 +17,7 @@ from app.guardrails.diet import evaluate_diet_safety
 from app.guardrails.injection import detect_injection
 from app.repositories.catalog_repo import CatalogRepository
 from app.repositories.user_repo import UserRepository
+from app.services.eta_service import evaluate_delivery_feasibility, resolve_user_location
 
 
 @dataclass(frozen=True)
@@ -135,6 +136,30 @@ class CartSafetyGate:
         checks.append(GateCheck("allergens", alg_res.allowed, alg_res.reason))
         if not alg_res.allowed:
             blocks.append(alg_res.reason)
+
+        # 6b. Cross-city / delivery radius feasibility check
+        if profile is not None:
+            addr = self.users.get_default_address(user_id)
+            delivery_city = addr.city if addr else profile.city
+            u_lat, u_lng, _, _ = resolve_user_location(
+                address_lat=addr.lat if addr else None,
+                address_lng=addr.lng if addr else None,
+                address_text=addr.line1 if addr else None,
+                profile_city=delivery_city,
+            )
+            del_res = evaluate_delivery_feasibility(
+                restaurant_name=rest.name,
+                restaurant_city=rest.city,
+                rest_lat=rest.lat,
+                rest_lng=rest.lng,
+                delivery_city=delivery_city,
+                user_lat=u_lat,
+                user_lng=u_lng,
+                max_prep_minutes=dish.prep_minutes,
+            )
+            checks.append(GateCheck("delivery", del_res.allowed, del_res.reason))
+            if not del_res.allowed:
+                blocks.append(del_res.reason)
 
         # 7. Prompt-injection hygiene check (does NOT block safe food, flags untrusted text)
         flagged = bool(rest.injection_flagged or detect_injection(f"{rest.name} {rest.description} {dish.name}"))
