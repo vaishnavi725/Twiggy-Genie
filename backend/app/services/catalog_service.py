@@ -149,6 +149,28 @@ class CatalogService:
             min_rating=min_rating,
             flag_open_only=open_only,
         )
+        # Filter IST open hours BEFORE fetching dishes & allergens (avoids wasted DB round trips)
+        now_ist = self.clock.now_ist()
+        if open_only:
+            restaurants = [
+                r
+                for r in restaurants
+                if is_restaurant_open_now(
+                    is_open_flag=r.is_open,
+                    open_start_min=r.open_start_min,
+                    open_end_min=r.open_end_min,
+                    now_ist=now_ist,
+                )[0]
+            ]
+        if not restaurants:
+            return RestaurantListResponse(
+                items=[],
+                total=0,
+                page=page,
+                page_size=page_size,
+                has_more=False,
+            )
+
         rest_ids = [r.id for r in restaurants]
         dishes_by_rest = self.catalog.list_dishes_by_restaurants(rest_ids)
         all_dish_ids = [d.id for dlist in dishes_by_rest.values() for d in dlist]

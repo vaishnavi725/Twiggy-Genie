@@ -10,6 +10,9 @@ class CartRepository:
     def __init__(self, db: Session) -> None:
         self.db = db
 
+    def get_cart(self, user_id: str) -> Cart | None:
+        return self.db.scalar(select(Cart).where(Cart.user_id == user_id))
+
     def get_or_create_cart(self, user_id: str, *, for_update: bool = False) -> Cart:
         stmt = select(Cart).where(Cart.user_id == user_id)
         if for_update:

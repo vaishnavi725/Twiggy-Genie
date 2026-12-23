@@ -85,11 +85,15 @@ export function ChefOrbitHome({
           rests: typeof restResp.items,
           requireUniqueBaseName: boolean,
         ) => {
-          for (const r of rests) {
-            if (picked.length >= TARGET_MAX) break
-            if (!r.is_open) continue
-            // include_excluded=false ensures backend runs diet + allergen (blank=UNKNOWN) filtering!
-            const menuResp = await api.getMenu(r.id, false)
+          const candidates = rests.filter((r) => r.is_open).slice(0, 4)
+          if (candidates.length === 0) return
+          // Fetch top candidate menus in parallel (avoids sequential RTT waterfall)
+          const menuResults = await Promise.all(
+            candidates.map((r) => api.getMenu(r.id, false).then((m) => ({ r, m })).catch(() => null)),
+          )
+          for (const entry of menuResults) {
+            if (!entry || picked.length >= TARGET_MAX) break
+            const { r, m: menuResp } = entry
             for (const d of menuResp.dishes) {
               if (picked.length >= TARGET_MAX) break
               // Defense-in-depth: never display anything unconfirmed or disallowed
@@ -115,11 +119,36 @@ export function ChefOrbitHome({
               })
             }
           }
+          if (requireUniqueBaseName && picked.length < TARGET_MIN) {
+            for (const entry of menuResults) {
+              if (!entry || picked.length >= TARGET_MAX) break
+              const { r, m: menuResp } = entry
+              for (const d of menuResp.dishes) {
+                if (picked.length >= TARGET_MAX) break
+                if (!d.allowed_for_user) continue
+                if (hasAllergies && !d.allergens_known) continue
+                if (seenDishIds.has(d.id)) continue
+                seenDishIds.add(d.id)
+                picked.push({
+                  dishId: d.id,
+                  dishName: d.name,
+                  restaurantId: r.id,
+                  restaurantName: r.name,
+                  city: r.city,
+                  cuisine: r.cuisine,
+                  price: d.price,
+                  image: getDishImage(d.name, r.cuisine, r.id),
+                  allergensKnown: d.allergens_known,
+                  jainFriendly: d.jain_friendly,
+                  isOpenNow: r.is_orderable_now,
+                })
+              }
+            }
+          }
         }
 
-        await collectFromRestaurants(restResp.items, true)
-        if (picked.length < TARGET_MIN) {
-          await collectFromRestaurants(restResp.items, false)
+        if (restResp.items.length > 0) {
+          await collectFromRestaurants(restResp.items, true)
         }
 
         // Honest late-night fallback (e.g. after 23:00 IST in Bengaluru/Delhi/Pune):
@@ -131,9 +160,6 @@ export function ChefOrbitHome({
             page_size: '20',
           })
           await collectFromRestaurants(allResp.items, true)
-          if (picked.length < TARGET_MIN) {
-            await collectFromRestaurants(allResp.items, false)
-          }
           if (picked.length > 0) usedAfterHoursFallback = true
         }
 

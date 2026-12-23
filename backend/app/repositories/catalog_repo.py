@@ -15,6 +15,12 @@ class CatalogRepository:
     def get_restaurant(self, restaurant_id: str) -> Restaurant | None:
         return self.db.get(Restaurant, restaurant_id)
 
+    def get_restaurants_map(self, restaurant_ids: list[str]) -> dict[str, Restaurant]:
+        if not restaurant_ids:
+            return {}
+        rows = self.db.scalars(select(Restaurant).where(Restaurant.id.in_(restaurant_ids))).all()
+        return {r.id: r for r in rows}
+
     def list_restaurants(
         self,
         *,
@@ -43,6 +49,12 @@ class CatalogRepository:
 
     def get_dish(self, dish_id: str) -> Dish | None:
         return self.db.get(Dish, dish_id)
+
+    def get_dishes_map(self, dish_ids: list[str]) -> dict[str, Dish]:
+        if not dish_ids:
+            return {}
+        rows = self.db.scalars(select(Dish).where(Dish.id.in_(dish_ids))).all()
+        return {d.id: d for d in rows}
 
     def list_dishes_for_restaurant(self, restaurant_id: str) -> list[Dish]:
         return list(

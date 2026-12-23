@@ -252,8 +252,10 @@ class CartService:
         profile = self.users.get_profile(user_id)
         if not profile:
             raise NotFoundError("Profile", user_id)
-        cart = self.carts.get_or_create_cart(user_id)
-        self.db.commit()  # persist newly created empty cart if any
+        cart = self.carts.get_cart(user_id)
+        if cart is None:
+            cart = self.carts.get_or_create_cart(user_id)
+            self.db.commit()  # persist only when creating a brand-new cart
 
         raw_items = self.carts.get_items(cart.id)
         if not raw_items or not cart.restaurant_id:
@@ -301,6 +303,7 @@ class CartService:
         )
 
         dish_ids = [ci.dish_id for ci in raw_items]
+        dishes_map = self.catalog.get_dishes_map(dish_ids)
         allergen_map = self.catalog.get_allergens_map(dish_ids)
 
         items_out: list[CartItemOut] = []
@@ -312,7 +315,7 @@ class CartService:
         allergen_issues: list[str] = []
 
         for ci in raw_items:
-            dish = self.catalog.get_dish(ci.dish_id)
+            dish = dishes_map.get(ci.dish_id)
             if not dish:
                 continue
             d_allergens = allergen_map.get(dish.id, [])

@@ -385,7 +385,56 @@ class OrderService:
         return self._serialize_order(order)
 
     def list_orders(self, user_id: str) -> list[OrderOut]:
-        return [self._serialize_order(o) for o in self.orders.list_orders_for_user(user_id)]
+        orders = self.orders.list_orders_for_user(user_id)
+        if not orders:
+            return []
+        order_ids = [o.id for o in orders]
+        rest_ids = list({o.restaurant_id for o in orders})
+        rests_map = self.catalog.get_restaurants_map(rest_ids)
+        items_map = self.orders.get_order_items_map(order_ids)
+        history_map = self.orders.get_status_history_map(order_ids)
+        out: list[OrderOut] = []
+        for order in orders:
+            rest = rests_map.get(order.restaurant_id)
+            out.append(
+                OrderOut(
+                    id=order.id,
+                    user_id=order.user_id,
+                    restaurant_id=order.restaurant_id,
+                    restaurant_name=rest.name if rest else order.restaurant_id,
+                    status=order.status,
+                    subtotal=order.subtotal,
+                    delivery_fee=order.delivery_fee,
+                    total_amount=order.total_amount,
+                    eta_minutes=order.eta_minutes,
+                    delivery_address_text=order.delivery_address_text,
+                    delivery_lat=order.delivery_lat,
+                    delivery_lng=order.delivery_lng,
+                    items=[
+                        OrderItemOut(
+                            dish_id=i.dish_id,
+                            name=i.dish_name_snapshot,
+                            unit_price=i.unit_price_snapshot,
+                            quantity=i.quantity,
+                            line_total=i.line_total,
+                        )
+                        for i in items_map.get(order.id, [])
+                    ],
+                    status_history=[
+                        OrderStatusHistoryOut(
+                            from_status=h.from_status,
+                            to_status=h.to_status,
+                            actor=h.actor,
+                            note=h.note,
+                            created_at=h.created_at,
+                        )
+                        for h in history_map.get(order.id, [])
+                    ],
+                    created_at=order.created_at,
+                    updated_at=order.updated_at,
+                )
+            )
+        return out
 
     def track_order(self, user_id: str, order_id: str) -> OrderOut:
         order = self.orders.get_order_by_id(order_id)

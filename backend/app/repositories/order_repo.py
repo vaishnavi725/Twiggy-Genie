@@ -1,5 +1,7 @@
 """Order and confirmation persistence repository with atomic row locking."""
 
+from collections import defaultdict
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -63,6 +65,15 @@ class OrderRepository:
             self.db.scalars(select(OrderItem).where(OrderItem.order_id == order_id)).all()
         )
 
+    def get_order_items_map(self, order_ids: list[str]) -> dict[str, list[OrderItem]]:
+        if not order_ids:
+            return {}
+        rows = self.db.scalars(select(OrderItem).where(OrderItem.order_id.in_(order_ids))).all()
+        grouped: dict[str, list[OrderItem]] = defaultdict(list)
+        for row in rows:
+            grouped[row.order_id].append(row)
+        return grouped
+
     def get_status_history(self, order_id: str) -> list[OrderStatusHistory]:
         return list(
             self.db.scalars(
@@ -71,6 +82,19 @@ class OrderRepository:
                 .order_by(OrderStatusHistory.created_at.asc(), OrderStatusHistory.id.asc())
             ).all()
         )
+
+    def get_status_history_map(self, order_ids: list[str]) -> dict[str, list[OrderStatusHistory]]:
+        if not order_ids:
+            return {}
+        rows = self.db.scalars(
+            select(OrderStatusHistory)
+            .where(OrderStatusHistory.order_id.in_(order_ids))
+            .order_by(OrderStatusHistory.created_at.asc(), OrderStatusHistory.id.asc())
+        ).all()
+        grouped: dict[str, list[OrderStatusHistory]] = defaultdict(list)
+        for row in rows:
+            grouped[row.order_id].append(row)
+        return grouped
 
     def add_status_event(
         self,
