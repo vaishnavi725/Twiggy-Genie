@@ -1,4 +1,4 @@
-app = "twiggy-genie-api"
+app = "twiggy-genie-api-vk"
 primary_region = "fra"
 
 [build]
