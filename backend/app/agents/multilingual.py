@@ -53,6 +53,44 @@ _LANG_RULES: dict[str, dict[str, object]] = {
         "ambiguous_diet": re.compile(r"व्रत|उपवास|सात्विक|फलाहारी|\b(vrat|upvas|upvaas|satvik|sattvik|falahari)\b", re.I),
         "allergy_word": re.compile(r"एलर्जी|allergy|allergic", re.I),
     },
+    "kn": {
+        "script": re.compile(r"[\u0C80-\u0CFF]"),
+        "roman_markers": re.compile(
+            r"\b(nanage|beku|bbeda|beda|olage|rupai|roopayi|nimisha|sasyahari|shakahari|"
+            r"shenga|kadalekayi|khara|kaara|haudu|howdu|illa|raddu|torisi|kodi|aagali|"
+            r"haalu|godhi|motte|seegadi|godambi|badami|upavasa)\b",
+            re.I,
+        ),
+        "diet": [
+            (re.compile(r"ಜೈನ್|\bjain\b", re.I), "jain"),
+            (re.compile(r"ಮಾಂಸಾಹಾರಿ|ನಾನ್[\s-]?ವೆಜ್|\bnon[\s-]?veg\b|\bmamsahari\b", re.I), "nonveg"),
+            (re.compile(r"ಮೊಟ್ಟೆ[\s-]?ಆಹಾರ|ಎಗ್ಗೆಟೇರಿಯನ್|\beggetarian\b", re.I), "eggetarian"),
+            (re.compile(r"ಸಸ್ಯಾಹಾರಿ|ಶುದ್ಧ\s*ಸಸ್ಯಾಹಾರಿ|ವೆಜ್|\bsasyahari\b|\bveg\b|\bvegetarian\b", re.I), "veg"),
+        ],
+        "allergens": [
+            (re.compile(r"ಶೇಂಗಾ|ಕಡಲೆಕಾಯಿ|ಕಡಲೆಬೀಜ|\bshenga\b|\bkadalekayi\b|\bpeanuts?\b", re.I), "peanut"),
+            (re.compile(r"ಹಾಲು|ಡೈರಿ|\bhaalu\b|\bhalu\b|\bdairy\b|\bmilk\b", re.I), "dairy"),
+            (re.compile(r"ಗೋಧಿ|ಗ್ಲುಟೆನ್|\bgodhi\b|\bgluten\b|\bwheat\b", re.I), "gluten"),
+            (re.compile(r"ಸೋಯಾ|\bsoya?\b", re.I), "soy"),
+            (re.compile(r"ಮೊಟ್ಟೆ|\bmotte\b|\beggs?\b", re.I), "egg"),
+            (re.compile(r"ಸೀಗಡಿ|ಶೆಲ್[\s-]?ಫಿಶ್|\bseegadi\b|\bshellfish\b|\bprawns?\b", re.I), "shellfish"),
+            (re.compile(r"ಬಾದಾಮಿ|ಗೋಡಂಬಿ|ವಾಲ್ನಟ್|ಬೀಜ|\bgodambi\b|\bbadami\b|\bnuts?\b|\btree\s*nuts?\b", re.I), "tree_nut"),
+        ],
+        "negation": re.compile(r"ಬೇಡ|ಇಲ್ಲ|ಇಲ್ಲದೆ|ಅಲರ್ಜಿ|ರಹಿತ|ಹೊರತುಪಡಿಸಿ|\b(beda|bbeda|illa|illade|allergy|allergic|no|without|free|avoid)\b", re.I),
+        "budget": re.compile(r"(?:₹|rs\.?|inr|ರೂಪಾಯಿ|ರೂ\.?|rupai|roopayi|rupees?)?\s*(\d{2,6})\s*(?:₹|rs\.?|inr|ರೂಪಾಯಿ|ರೂ\.?|rupai|roopayi|rupees?)?\s*(?:ಒಳಗೆ|ಕೆಳಗೆ|ಒಳಗಡೆ|olage|under|below|max)?", re.I),
+        "budget_ctx": re.compile(r"₹|rs\.?|inr|ರೂಪಾಯಿ|ರೂ\.?|rupai|roopayi|rupees?|ಒಳಗೆ|ಬಜೆಟ್|olage|budget|under|below|max", re.I),
+        "eta": re.compile(r"(\d{1,3})\s*(?:ನಿಮಿಷ\S*|nimisha\w*|min|mins|minutes?)(?:[\s,!?.]|$)", re.I),
+        "spicy": re.compile(r"ಖಾರ|ಮಸಾಲೆ|\bkhara\b|\bkaara\b|\bspicy\b|\bhot\b", re.I),
+        "mild": re.compile(r"ಸಪ್ಪೆ|ಹಗುರ|ಕಡಿಮೆ\s*ಖಾರ|\bsappe\b|\bmild\b|\blight\b", re.I),
+        "confirm_yes": re.compile(r"^(ಹೌದು|ಸರಿ|ಆಗಲಿ|ಖಂಡಿತ|ಆರ್ಡರ್\s*ಮಾಡಿ|haudu|howdu|sari|aagali|order\s+maadi)(?:[\s,!?.]|$)", re.I),
+        "confirm_no": re.compile(r"^(ಬೇಡ|ಇಲ್ಲ|ನಿಲ್ಲಿಸಿ|beda|bbeda|illa)(?:[\s,!?.]|$)", re.I),
+        "cart_view": re.compile(r"ಕಾರ್ಟ್\s*(ತೋರಿಸಿ|ನೋಡಿ)|\bcart\s+(torisi|nodi)\b", re.I),
+        "cart_remove": re.compile(r"ಕೊನೆಯ\s*(ಐಟಂ|ತಿಂಡಿ)?\s*ತೆಗೆಯಿರಿ|\blast\s*(item)?\s*tegeyiri\b", re.I),
+        "cancel_order": re.compile(r"ಆರ್ಡರ್\s*ರದ್ದು|ರದ್ದು\s*ಮಾಡಿ|\b(order\s+)?raddu\s*(maadi|madi)?\b|\bcancel\b", re.I),
+        "track_order": re.compile(r"ಆರ್ಡರ್\s*(ಎಲ್ಲಿದೆ|ಟ್ರ್ಯಾಕ್|ಸ್ಥಿತಿ)|\border\s*(ellide|track|status)\b", re.I),
+        "ambiguous_diet": re.compile(r"ಉಪವಾಸ|ಸಾತ್ವಿಕ|\b(upavasa|satvik|sattvik)\b", re.I),
+        "allergy_word": re.compile(r"ಅಲರ್ಜಿ|allergy|allergic", re.I),
+    },
 }
 
 
