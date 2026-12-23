@@ -1,0 +1,649 @@
+import { useEffect, useState } from 'react'
+import { motion } from 'framer-motion'
+import {
+  AlertTriangle,
+  Check,
+  ChevronDown,
+  Clock,
+  Lock,
+  MessageSquarePlus,
+  Minus,
+  Plus,
+  Receipt,
+  Send,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react'
+import { api } from '../lib/api'
+import { buildFoodSvgFallback, getCuisineImage, getDishImage } from '../lib/foodImages'
+import { getSnapshotDiff } from '../lib/ledger'
+import { SafeBasketProof } from './SafeBasketProof'
+import type {
+  CartSummary,
+  ChatMessage,
+  ConversationSummary,
+  OrderPreview,
+  Profile,
+  Restaurant,
+  StreamEvent,
+} from '../types'
+
+const MAX_CHAT_LENGTH = 2000
+
+function convKeyForUser(userId: string): string {
+  return `twiggy_genie_active_conv:${userId}`
+}
+
+function readStoredConvId(userId: string): string | null {
+  try {
+    return window.sessionStorage.getItem(convKeyForUser(userId))
+  } catch {
+    return null
+  }
+}
+
+function writeStoredConvId(userId: string, convId: string | null): void {
+  try {
+    if (convId) window.sessionStorage.setItem(convKeyForUser(userId), convId)
+    else window.sessionStorage.removeItem(convKeyForUser(userId))
+  } catch {
+    // ignore storage restriction
+  }
+}
+
+const EXAMPLES = [
+  'order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian',
+  'get me a light jain lunch',
+  'chinese food, I am allergic to soy',
+  'show my cart',
+]
+
+interface Props {
+  profile: Profile
+  cart: CartSummary | null
+  onCartUpdated: (cart: CartSummary) => void
+  onNavigate: (tab: 'discover' | 'orders' | 'profile') => void
+  initialDraft?: string
+  onDraftConsumed?: () => void
+}
+
+export function GenieChatPage({
+  profile,
+  cart,
+  onCartUpdated,
+  onNavigate,
+  initialDraft,
+  onDraftConsumed,
+}: Props) {
+  const [conversations, setConversations] = useState<ConversationSummary[]>([])
+  const [activeConvId, setActiveConvId] = useState<string | null>(null)
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [input, setInput] = useState('')
+  const [streamingEvents, setStreamingEvents] = useState<StreamEvent[]>([])
+  const [sending, setSending] = useState(false)
+  const [activePreview, setActivePreview] = useState<OrderPreview | null>(null)
+  const [highValueAck, setHighValueAck] = useState(false)
+  const [quickRestaurants, setQuickRestaurants] = useState<Restaurant[]>([])
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (initialDraft) {
+      setInput(initialDraft)
+      onDraftConsumed?.()
+    }
+  }, [initialDraft, onDraftConsumed])
+
+  const loadConversations = async () => {
+    try {
+      setConversations(await api.listConversations())
+    } catch {
+      // ignore initial empty
+    }
+  }
+
+  const loadQuickRail = async () => {
+    try {
+      const res = await api.searchRestaurants({ city: profile.city, open_only: 'false', page_size: '6' })
+      setQuickRestaurants(res.items)
+    } catch {
+      // non-blocking sidebar preview
+    }
+  }
+
+  useEffect(() => {
+    loadConversations()
+    loadQuickRail()
+  }, [profile.city])
+
+  useEffect(() => {
+    setHighValueAck(false)
+  }, [activePreview?.confirmation_id])
+
+  const openConversation = async (id: string) => {
+    setActiveConvId(id)
+    writeStoredConvId(profile.user_id, id)
+    try {
+      const rows = await api.getMessages(id)
+      setMessages(
+        rows.map((m) => ({
+          id: m.id,
+          role: m.role,
+          content: m.content,
+          tool_trace: m.tool_trace,
+          preview: m.metadata?.preview || null,
+        })),
+      )
+      const lastPrev = [...rows].reverse().find((r) => r.metadata?.preview)?.metadata?.preview || null
+      setActivePreview(lastPrev)
+    } catch {
+      setActiveConvId(null)
+      writeStoredConvId(profile.user_id, null)
+      setMessages([])
+      setActivePreview(null)
+    }
+  }
+
+  useEffect(() => {
+    const saved = readStoredConvId(profile.user_id)
+    if (saved) {
+      void openConversation(saved)
+    }
+  }, [profile.user_id])
+
+  const sendMessage = async (text?: string) => {
+    const raw = text ?? input
+    const msg = raw.trim()
+    if (!msg || sending) return
+    if (msg.length > MAX_CHAT_LENGTH) {
+      setError(`Message is too long (${msg.length}/${MAX_CHAT_LENGTH} characters). Please shorten it.`)
+      return
+    }
+    const isFromInput = text === undefined
+    if (isFromInput) setInput('')
+    setError('')
+    setSending(true)
+    setStreamingEvents([])
+
+    const tempId = `u-${Date.now()}`
+    setMessages((prev) => [...prev, { id: tempId, role: 'user', content: msg }])
+
+    try {
+      const collected: StreamEvent[] = []
+      const res = await api.streamChat(msg, activeConvId, (ev) => {
+        collected.push(ev)
+        setStreamingEvents([...collected])
+      })
+      setActiveConvId(res.conversation_id)
+      writeStoredConvId(profile.user_id, res.conversation_id)
+      if (res.cart) onCartUpdated(res.cart)
+      if (res.preview) setActivePreview(res.preview)
+      if (res.order) setActivePreview(null)
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          content: res.reply,
+          tool_trace: res.tool_trace,
+          preview: res.preview,
+          events: collected,
+          recommendations: res.recommendations,
+        },
+      ])
+      await loadConversations()
+    } catch (e) {
+      if (isFromInput) setInput(raw)
+      setMessages((prev) => prev.filter((m) => m.id !== tempId))
+      setError(e instanceof Error ? e.message : 'Genie request failed')
+    } finally {
+      setSending(false)
+      setStreamingEvents([])
+    }
+  }
+
+  const handleConfirmOrder = async (preview: OrderPreview) => {
+    if (preview.high_value_required) {
+      await sendMessage('yes, confirm high value order')
+    } else {
+      await sendMessage('yes, place the order')
+    }
+  }
+
+  const handleQty = async (dishId: string, qty: number) => {
+    try {
+      const updated = await api.updateCartItem(dishId, Math.max(0, qty))
+      onCartUpdated(updated)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Cart update failed')
+    }
+  }
+
+  const snapshotDiff = activePreview && cart ? getSnapshotDiff(activePreview, cart) : null
+
+  return (
+    <div className="grid min-h-[calc(100vh-56px)] grid-cols-1 lg:grid-cols-12">
+      {/* Left Rail: Compact Industrial Discovery & Conversations */}
+      <aside className="hidden border-r border-steel bg-surface/65 p-3.5 lg:col-span-3 lg:flex lg:flex-col">
+        <button
+          onClick={() => {
+            setActiveConvId(null)
+            writeStoredConvId(profile.user_id, null)
+            setMessages([])
+            setActivePreview(null)
+          }}
+          className="flex w-full items-center justify-center gap-2 rounded-lg bg-molten py-2.5 text-[11px] font-bold uppercase tracking-[0.08em] text-canvas hover:bg-molten-dark"
+        >
+          <MessageSquarePlus className="h-3.5 w-3.5" /> New Genie chat
+        </button>
+
+        {/* Quick Kitchen Feed with dark-studio thumbnails */}
+        <div className="mt-3.5 rounded-xl border border-steel bg-canvas/80 p-2.5">
+          <div className="mb-2 flex items-center justify-between border-b border-steel pb-1.5">
+            <span className="tabular-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-bone-dim">
+              Kitchen Feed • {profile.city}
+            </span>
+            <button onClick={() => onNavigate('discover')} className="text-[10px] font-semibold text-molten hover:underline">
+              All
+            </button>
+          </div>
+          <div className="max-h-56 space-y-2 overflow-y-auto pr-0.5 scrollbar-thin">
+            {quickRestaurants.map((r) => (
+              <button
+                key={r.id}
+                onClick={() => onNavigate('discover')}
+                className="flex w-full items-center gap-2.5 rounded-lg border border-steel/70 bg-surface p-1.5 text-left transition hover:border-molten/60"
+              >
+                <img
+                  src={getCuisineImage(r.cuisine)}
+                  alt={r.cuisine}
+                  onError={(e) => {
+                    e.currentTarget.src = buildFoodSvgFallback(r.cuisine)
+                  }}
+                  className={`h-10 w-12 shrink-0 rounded object-cover ${!r.is_orderable_now ? 'grayscale brightness-50' : ''}`}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[11px] font-semibold text-bone">{r.name}</div>
+                  <div className="tabular-mono flex items-center gap-1.5 text-[9px] text-bone-dim">
+                    <span>{r.id}</span>
+                    {r.is_orderable_now ? (
+                      <span className="text-emeraldv">OPEN ~{r.eta_minutes}m</span>
+                    ) : (
+                      <span className="text-crimsonv">CLOSED</span>
+                    )}
+                    {r.injection_flagged && <span className="text-molten">• SANITIZED</span>}
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Past conversations */}
+        <div className="mt-3.5 flex-1 overflow-y-auto scrollbar-thin">
+          <div className="tabular-mono mb-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-bone-dim">
+            Session Log
+          </div>
+          <div className="space-y-1">
+            {conversations.map((c) => (
+              <button
+                key={c.id}
+                onClick={() => openConversation(c.id)}
+                className={`w-full truncate rounded-lg border px-2.5 py-2 text-left text-xs transition ${
+                  activeConvId === c.id
+                    ? 'border-molten/70 bg-molten-soft text-bone'
+                    : 'border-transparent text-bone-muted hover:border-steel hover:bg-surface'
+                }`}
+              >
+                {c.title}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button
+            onClick={() => onNavigate('discover')}
+            className="rounded-lg border border-steel bg-surface py-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-bone-muted hover:border-bone-dim hover:text-bone"
+          >
+            Restaurants
+          </button>
+          <button
+            onClick={() => onNavigate('orders')}
+            className="rounded-lg border border-steel bg-surface py-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-bone-muted hover:border-bone-dim hover:text-bone"
+          >
+            Orders
+          </button>
+        </div>
+      </aside>
+
+      {/* Centre Pane: Genie SSE Stream & Expandable Step-Pipeline Tool Trace */}
+      <section className="flex flex-col lg:col-span-6">
+        <div className="flex-1 space-y-4 overflow-y-auto p-4 md:p-6 scrollbar-thin">
+          {messages.length === 0 ? (
+            <div className="mx-auto max-w-lg py-10 text-center">
+              <div className="industrial-stamp mx-auto mb-2 inline-flex items-center gap-1.5 rounded-full border border-emeraldv/45 bg-emeraldv-soft px-3 py-0.5 text-[10px] font-semibold text-emeraldv">
+                <span className="h-1.5 w-1.5 rounded-full bg-emeraldv pulse-open" />
+                Constraint Engine Online
+              </div>
+              <h2 className="font-display text-4xl font-bold text-bone">What are you craving?</h2>
+              <p className="mt-2 text-xs leading-relaxed text-bone-muted">
+                Every request passes hard backend checks for diet, allergens (<span className="tabular-mono text-hazard">UNKNOWN</span> excluded), budget, and IST open hours before previewing an order.
+              </p>
+              <div className="mt-6 grid gap-2 text-left">
+                {EXAMPLES.map((ex, i) => (
+                  <button
+                    key={ex}
+                    onClick={() => sendMessage(ex)}
+                    className="flex items-start gap-2.5 rounded-xl border border-steel bg-surface px-3.5 py-2.5 text-xs font-medium text-bone transition hover:border-molten/70"
+                  >
+                    <span className="tabular-mono text-[10px] font-bold text-molten">0{i + 1}</span>
+                    <span>“{ex}”</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            messages.map((m) => {
+              const hasSanitizedSource =
+                Boolean(m.recommendations?.some((r) => r.injection_flagged)) ||
+                /catalog text sanitized|embedded instructions ignored/i.test(m.content)
+
+              return (
+                <motion.div
+                  key={m.id}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                >
+                  <div
+                    className={`max-w-[92%] rounded-2xl border px-4 py-3 text-sm leading-relaxed ${
+                      m.role === 'user'
+                        ? 'border-molten/50 bg-molten text-canvas font-medium'
+                        : 'border-steel bg-surface text-bone shadow-panel'
+                    }`}
+                  >
+                    {m.role === 'assistant' && hasSanitizedSource && (
+                      <div className="mb-2">
+                        <span className="industrial-stamp inline-flex items-center gap-1 rounded border border-molten/70 bg-molten-soft px-2 py-0.5 text-[10px] font-bold text-molten">
+                          <ShieldCheck className="h-3 w-3" /> Sanitized Source
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="whitespace-pre-wrap">{m.content}</div>
+
+                    {m.tool_trace && m.tool_trace.length > 0 && (
+                      <details className="mt-3 rounded-lg border border-steel bg-canvas/85 p-2.5 text-[11px] text-bone-muted">
+                        <summary className="tabular-mono flex cursor-pointer items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-bone">
+                          <ChevronDown className="h-3.5 w-3.5 text-molten" /> Real tool trace ({m.tool_trace.length} call{m.tool_trace.length > 1 ? 's' : ''})
+                        </summary>
+                        <ol className="mt-2 space-y-1.5 border-l border-steel pl-3">
+                          {m.tool_trace.map((t, i) => (
+                            <li key={i} className="tabular-mono text-[10px]">
+                              <span className={t.ok ? 'font-semibold text-emeraldv' : 'font-semibold text-crimsonv'}>
+                                [{i + 1}] {t.ok ? '✓' : '✗'} {t.tool}
+                              </span>{' '}
+                              — <span className="text-bone-muted">{t.summary}</span>
+                            </li>
+                          ))}
+                        </ol>
+                      </details>
+                    )}
+
+                    {m.preview && activePreview?.confirmation_id === m.preview.confirmation_id && (
+                      <div className="receipt-rule mt-3 pt-3">
+                        {m.preview.high_value_required && (
+                          <label className="mb-2.5 flex cursor-pointer items-start gap-2 rounded-lg border border-molten/70 bg-molten-soft p-2.5 text-[11px] text-bone">
+                            <input
+                              type="checkbox"
+                              checked={highValueAck}
+                              onChange={(e) => setHighValueAck(e.target.checked)}
+                              className="mt-0.5 accent-molten"
+                            />
+                            <span>
+                              <strong>High-Value Hold Gate:</strong> I confirm this order total (
+                              <span className="tabular-mono font-bold text-molten">₹{m.preview.total_amount}</span>) exceeds ₹2,000.
+                            </span>
+                          </label>
+                        )}
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            disabled={m.preview.high_value_required && !highValueAck}
+                            onClick={() => handleConfirmOrder(m.preview!)}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-emeraldv px-4 py-2 text-xs font-bold text-canvas hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            {m.preview.high_value_required
+                              ? 'Confirm (>₹2,000 extra check)'
+                              : `Yes, place order (₹${m.preview.total_amount})`}
+                          </button>
+                          <button
+                            onClick={() => sendMessage('no, cancel that')}
+                            className="rounded-lg border border-steel bg-canvas px-3 py-2 text-xs font-medium text-bone-muted hover:border-bone-dim hover:text-bone"
+                          >
+                            Not now
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </motion.div>
+              )
+            })
+          )}
+
+          {sending && (
+            <div className="rounded-xl border border-molten/45 bg-surface p-3.5 text-xs">
+              <div className="tabular-mono text-[10px] font-bold uppercase tracking-[0.1em] text-molten">
+                SSE Pipeline Active...
+              </div>
+              <ul className="mt-1.5 space-y-1 text-bone-muted">
+                {streamingEvents.map((ev, i) => (
+                  <li key={i} className="tabular-mono text-[11px]">
+                    • <span className="font-semibold text-emeraldv">{ev.stage}</span>: {ev.detail}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {error && (
+            <div className="rounded-lg border border-crimsonv/60 bg-crimsonv-soft p-3 text-xs font-medium text-crimsonv">
+              {error}
+            </div>
+          )}
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            sendMessage()
+          }}
+          className="border-t border-steel bg-surface p-3"
+        >
+          <div className="flex items-center gap-2 rounded-xl border border-steel bg-canvas px-3 py-1 focus-within:border-molten">
+            <input
+              value={input}
+              maxLength={MAX_CHAT_LENGTH}
+              onChange={(e) => {
+                setInput(e.target.value)
+                if (error && e.target.value.length <= MAX_CHAT_LENGTH) setError('')
+              }}
+              placeholder="Ask Genie: e.g. spicy veg under ₹300, no peanuts..."
+              aria-label="Message Genie"
+              className="flex-1 bg-transparent py-2 text-sm text-bone outline-none placeholder:text-bone-dim"
+            />
+            {input.length >= 1600 && (
+              <span
+                className={`tabular-mono text-[10px] ${
+                  input.length >= MAX_CHAT_LENGTH ? 'text-crimsonv' : 'text-bone-dim'
+                }`}
+              >
+                {input.length}/{MAX_CHAT_LENGTH}
+              </span>
+            )}
+            <button
+              disabled={sending || !input.trim()}
+              aria-label="Send message"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-molten text-canvas hover:bg-molten-dark disabled:opacity-45"
+            >
+              <Send className="h-4 w-4" />
+            </button>
+          </div>
+        </form>
+      </section>
+
+      {/* Right Rail: Live Receipt Cart + Hash Diff + SafeBasketProof */}
+      <aside className="border-t border-steel bg-surface p-4 lg:col-span-3 lg:border-l lg:border-t-0">
+        <div className="mb-3 flex items-center justify-between border-b border-steel pb-2">
+          <div className="flex items-center gap-1.5 font-display text-lg font-bold text-bone">
+            <Receipt className="h-4 w-4 text-molten" /> Live Cart
+          </div>
+          {cart && cart.items.length > 0 && (
+            <button
+              onClick={async () => onCartUpdated(await api.clearCart())}
+              className="tabular-mono inline-flex items-center gap-1 text-[10px] uppercase text-bone-dim hover:text-crimsonv"
+            >
+              <Trash2 className="h-3 w-3" /> Clear
+            </button>
+          )}
+        </div>
+
+        {!cart || cart.items.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-steel bg-canvas/70 p-5 text-center text-xs text-bone-dim">
+            Empty cart. Ask Genie or browse restaurants to add dishes.
+          </div>
+        ) : (
+          <div className="space-y-3.5">
+            <div className="flex items-center justify-between text-xs">
+              <div>
+                <div className="font-semibold text-bone">{cart.restaurant_name}</div>
+                <div className="tabular-mono text-[10px] text-bone-dim">
+                  {cart.restaurant_id} • CART v{cart.version}
+                </div>
+              </div>
+              <span
+                className={`industrial-stamp rounded px-1.5 py-0.5 text-[9px] font-bold ${
+                  cart.is_orderable_now
+                    ? 'border border-emeraldv/60 bg-emeraldv-soft text-emeraldv'
+                    : 'border border-crimsonv/60 bg-crimsonv-soft text-crimsonv'
+                }`}
+              >
+                {cart.is_orderable_now ? 'OPEN' : 'CLOSED'}
+              </span>
+            </div>
+
+            <div className="divide-y divide-dashed divide-steel border-y border-dashed border-steel">
+              {cart.items.map((item) => (
+                <div key={item.id} className="flex items-start justify-between gap-2 py-2.5 text-xs">
+                  <div className="flex min-w-0 gap-2">
+                    <img
+                      src={getDishImage(item.name)}
+                      alt={item.name}
+                      onError={(e) => {
+                        e.currentTarget.src = buildFoodSvgFallback(item.name)
+                      }}
+                      className="h-10 w-10 shrink-0 rounded border border-steel object-cover"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="truncate font-semibold text-bone">{item.name}</span>
+                        {!item.allergens_known && (
+                          <span className="hazard-hatch industrial-stamp rounded px-1 py-0.5 text-[8px] font-bold text-hazard">
+                            UNKNOWN
+                          </span>
+                        )}
+                      </div>
+                      <div className="tabular-mono mt-0.5 text-[10px] text-bone-muted">
+                        {item.dish_id} • ₹{item.unit_price}×{item.quantity} = <span className="text-bone">₹{item.line_total}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      onClick={() => handleQty(item.dish_id, item.quantity - 1)}
+                      className="rounded border border-steel bg-canvas p-1 text-bone hover:border-molten"
+                    >
+                      <Minus className="h-3 w-3" />
+                    </button>
+                    <span className="tabular-mono w-4 text-center text-[11px] font-semibold text-bone">{item.quantity}</span>
+                    <button
+                      onClick={() => handleQty(item.dish_id, item.quantity + 1)}
+                      className="rounded border border-steel bg-canvas p-1 text-bone hover:border-molten"
+                    >
+                      <Plus className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="space-y-1 text-xs">
+              <div className="flex justify-between text-bone-muted">
+                <span>Subtotal</span>
+                <span className="tabular-mono text-bone">₹{cart.subtotal}</span>
+              </div>
+              <div className="flex justify-between text-bone-muted">
+                <span>Delivery fee</span>
+                <span className="tabular-mono text-bone">₹{cart.delivery_fee}</span>
+              </div>
+              <div className="receipt-rule flex justify-between pt-2 text-sm font-bold text-bone">
+                <span>Total</span>
+                <span className="tabular-mono text-emeraldv">₹{cart.total_amount}</span>
+              </div>
+              <div className="tabular-mono flex items-center gap-1 text-[10px] text-bone-dim">
+                <Clock className="h-3 w-3" /> ETA ~{cart.eta_minutes} min ({cart.distance_km} km)
+              </div>
+            </div>
+
+            {/* Preview Hash vs Current Cart Hash Diff */}
+            {activePreview && snapshotDiff && (
+              <div
+                className={`rounded-xl border p-2.5 text-[10px] ${
+                  snapshotDiff.inSync
+                    ? 'border-emeraldv/50 bg-emeraldv-soft'
+                    : 'border-hazard/70 bg-hazard-soft'
+                }`}
+              >
+                <div className="mb-1 flex items-center justify-between">
+                  <span className="tabular-mono flex items-center gap-1 font-semibold uppercase tracking-[0.06em] text-bone">
+                    <Lock className="h-3 w-3" /> Hash Diff
+                  </span>
+                  <span className={`industrial-stamp rounded px-1.5 py-0.5 text-[8px] font-bold ${snapshotDiff.inSync ? 'bg-emeraldv text-canvas' : 'bg-hazard text-canvas'}`}>
+                    {snapshotDiff.inSync ? 'LOCKED' : 'STALE'}
+                  </span>
+                </div>
+                <div className="tabular-mono grid grid-cols-2 gap-1 text-bone-muted">
+                  <div>
+                    <div className="text-[9px] uppercase text-bone-dim">Preview Hash</div>
+                    <div className="font-bold text-bone">#{snapshotDiff.previewHash}</div>
+                  </div>
+                  <div>
+                    <div className="text-[9px] uppercase text-bone-dim">Current Cart Hash</div>
+                    <div className={`font-bold ${snapshotDiff.inSync ? 'text-emeraldv' : 'text-hazard'}`}>
+                      #{snapshotDiff.liveHash}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {cart.high_value_required && (
+              <div className="flex items-start gap-1.5 rounded-lg border border-molten/70 bg-molten-soft p-2.5 text-[10px] text-bone">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-molten" />
+                <span>
+                  <strong>Hold Gate:</strong> Total &gt; ₹2,000 requires checkbox confirmation before placing.
+                </span>
+              </div>
+            )}
+
+            <SafeBasketProof
+              checks={cart.safety_checks}
+              allPassed={cart.all_checks_passed}
+              highValueRequired={cart.high_value_required}
+            />
+          </div>
+        )}
+      </aside>
+    </div>
+  )
+}

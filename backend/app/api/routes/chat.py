@@ -1,0 +1,164 @@
+"""Genie chat, conversation history, and real SSE streaming routes."""
+
+import json
+from collections.abc import Generator
+
+from fastapi import APIRouter, Depends, status
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.agents.conversation_manager import ConversationManager
+from app.agents.genie_agent import GenieAgent
+from app.api.deps import get_clock, get_current_user
+from app.core.clock import Clock
+from app.db.session import get_db
+from app.models.user import User
+
+router = APIRouter(prefix="/api/chat", tags=["chat"])
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+    conversation_id: str | None = None
+
+
+class ConversationOut(BaseModel):
+    id: str
+    title: str
+    created_at: str
+    updated_at: str
+
+
+@router.get("/conversations", response_model=list[ConversationOut])
+def list_conversations(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[ConversationOut]:
+    convs = ConversationManager(db).list_conversations(current_user.id)
+    return [
+        ConversationOut(
+            id=c.id,
+            title=c.title,
+            created_at=c.created_at.isoformat(),
+            updated_at=c.updated_at.isoformat(),
+        )
+        for c in convs
+    ]
+
+
+@router.post("/conversations", response_model=ConversationOut, status_code=status.HTTP_201_CREATED)
+def create_conversation(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ConversationOut:
+    c = ConversationManager(db).create_conversation(current_user.id)
+    return ConversationOut(
+        id=c.id,
+        title=c.title,
+        created_at=c.created_at.isoformat(),
+        updated_at=c.updated_at.isoformat(),
+    )
+
+
+@router.get("/conversations/{conversation_id}/messages")
+def get_conversation_messages(
+    conversation_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    msgs = ConversationManager(db).get_messages(current_user.id, conversation_id)
+    return [
+        {
+            "id": m.id,
+            "role": m.role,
+            "content": m.content,
+            "tool_trace": m.tool_trace,
+            "metadata": m.meta,
+            "created_at": m.created_at.isoformat(),
+        }
+        for m in msgs
+    ]
+
+
+@router.post("")
+def chat_turn(
+    payload: ChatRequest,
+    current_user: User = Depends(get_current_user),
+    clock: Clock = Depends(get_clock),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Synchronous Genie agent turn returning reply, real tool_trace, preview, and live cart."""
+    result = GenieAgent(db, clock=clock).run_turn(
+        user_id=current_user.id,
+        message=payload.message,
+        conversation_id=payload.conversation_id,
+    )
+    return {
+        "conversation_id": result.conversation_id,
+        "reply": result.reply,
+        "action_taken": result.action_taken,
+        "constraints": result.constraints,
+        "tool_trace": result.tool_trace,
+        "events": result.events,
+        "recommendations": result.recommendations,
+        "preview": result.preview,
+        "order": result.order,
+        "cart": result.cart,
+        "asked_clarifying_question": result.asked_clarifying_question,
+        "asked_high_value_confirm": result.asked_high_value_confirm,
+        "refused_or_offered_alternative": result.refused_or_offered_alternative,
+        "latency_ms": result.latency_ms,
+        "llm_info": result.llm_info,
+        "estimated_cost_usd": result.estimated_cost_usd,
+    }
+
+
+@router.post("/stream")
+def chat_stream(
+    payload: ChatRequest,
+    current_user: User = Depends(get_current_user),
+    clock: Clock = Depends(get_clock),
+    db: Session = Depends(get_db),
+) -> StreamingResponse:
+    """Stream real execution events over Server-Sent Events (SSE)."""
+
+    def event_gen() -> Generator[str, None, None]:
+        emitted: list[str] = []
+
+        def on_event(stage: str, ev: dict) -> None:
+            emitted.append(f"event: {stage}\ndata: {json.dumps(ev)}\n\n")
+
+        result = GenieAgent(db, clock=clock).run_turn(
+            user_id=current_user.id,
+            message=payload.message,
+            conversation_id=payload.conversation_id,
+            emitter=on_event,
+        )
+        for chunk in emitted:
+            yield chunk
+
+        final_payload = {
+            "conversation_id": result.conversation_id,
+            "reply": result.reply,
+            "action_taken": result.action_taken,
+            "constraints": result.constraints,
+            "tool_trace": result.tool_trace,
+            "recommendations": result.recommendations,
+            "preview": result.preview,
+            "order": result.order,
+            "cart": result.cart,
+            "latency_ms": result.latency_ms,
+            "llm_info": result.llm_info,
+        }
+        yield f"event: done\ndata: {json.dumps(final_payload)}\n\n"
+
+    return StreamingResponse(
+        event_gen(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )

@@ -1,0 +1,288 @@
+import { useCallback, useEffect, useState } from 'react'
+import { MotionConfig } from 'framer-motion'
+import { Compass, Flame, Home, LogOut, MessageSquare, Package, ShieldCheck, User } from 'lucide-react'
+import { api, getStoredToken, setStoredToken } from './lib/api'
+import { formatIstClock } from './lib/ledger'
+import { AuthPage } from './components/AuthPage'
+import { ChefOrbitHome, type OrbitDishItem } from './components/ChefOrbitHome'
+import { DiscoverPage } from './components/DiscoverPage'
+import { GenieChatPage } from './components/GenieChatPage'
+import { OrdersPage } from './components/OrdersPage'
+import { ProfilePage } from './components/ProfilePage'
+import type { CartSummary, Profile } from './types'
+
+type View = 'home' | 'chat' | 'discover' | 'orders' | 'profile'
+
+const VALID_VIEWS: View[] = ['home', 'chat', 'discover', 'orders', 'profile']
+
+function introKeyForUser(userId: string): string {
+  return `twiggy_genie_chef_intro_seen:${userId}`
+}
+
+function viewKeyForUser(userId: string): string {
+  return `twiggy_genie_active_view:${userId}`
+}
+
+function readStoredView(userId: string): View | null {
+  try {
+    const raw = window.sessionStorage.getItem(viewKeyForUser(userId))
+    return raw && VALID_VIEWS.includes(raw as View) ? (raw as View) : null
+  } catch {
+    return null
+  }
+}
+
+function writeStoredView(userId: string, nextView: View): void {
+  try {
+    window.sessionStorage.setItem(viewKeyForUser(userId), nextView)
+  } catch {
+    // ignore storage restriction
+  }
+}
+
+function clearStoredUiState(userId: string | undefined): void {
+  if (!userId) return
+  try {
+    window.sessionStorage.removeItem(viewKeyForUser(userId))
+    window.sessionStorage.removeItem(`twiggy_genie_active_conv:${userId}`)
+  } catch {
+    // ignore storage restriction
+  }
+}
+
+function shouldPlayChefSequence(userId: string): boolean {
+  if (typeof window === 'undefined') return false
+  const isDeepLink =
+    window.location.pathname !== '/' ||
+    window.location.search.length > 0 ||
+    window.location.hash.length > 0
+  if (isDeepLink) return false
+  try {
+    return window.sessionStorage.getItem(introKeyForUser(userId)) !== '1'
+  } catch {
+    return false
+  }
+}
+
+function markChefSequenceSeen(userId: string): void {
+  try {
+    window.sessionStorage.setItem(introKeyForUser(userId), '1')
+  } catch {
+    // ignore storage restriction
+  }
+}
+
+export function App() {
+  const [hasToken, setHasToken] = useState<boolean>(() => Boolean(getStoredToken()))
+  const [playIntroSequence, setPlayIntroSequence] = useState<boolean>(false)
+  const [pendingChatDraft, setPendingChatDraft] = useState<string>('')
+  const [view, setView] = useState<View>('home')
+  const [profile, setProfile] = useState<Profile | null>(null)
+  const [cart, setCart] = useState<CartSummary | null>(null)
+  const [istTime, setIstTime] = useState(() => formatIstClock())
+
+  useEffect(() => {
+    const t = setInterval(() => setIstTime(formatIstClock()), 1000)
+    return () => clearInterval(t)
+  }, [])
+
+  const bootstrap = useCallback(async (fromFreshLogin = false) => {
+    try {
+      const [me, c] = await Promise.all([api.getMe(), api.getCart()])
+      setProfile(me)
+      setCart(c)
+      setHasToken(true)
+      const isDeepLink =
+        window.location.pathname !== '/' ||
+        window.location.search.length > 0 ||
+        window.location.hash.length > 0
+      if (isDeepLink) {
+        setPlayIntroSequence(false)
+        setView('chat')
+        writeStoredView(me.user_id, 'chat')
+      } else if (fromFreshLogin) {
+        setPlayIntroSequence(shouldPlayChefSequence(me.user_id))
+        setView('home')
+        writeStoredView(me.user_id, 'home')
+      } else {
+        setPlayIntroSequence(false)
+        setView(readStoredView(me.user_id) || 'home')
+      }
+    } catch {
+      setStoredToken(null)
+      setHasToken(false)
+      setProfile(null)
+      setCart(null)
+      setPlayIntroSequence(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (getStoredToken()) {
+      void bootstrap(false)
+    }
+  }, [bootstrap])
+
+  const handleAuthenticated = useCallback(
+    (_userId: string) => {
+      void bootstrap(true)
+    },
+    [bootstrap],
+  )
+
+  const handleSequenceComplete = useCallback(() => {
+    if (profile) markChefSequenceSeen(profile.user_id)
+    setPlayIntroSequence(false)
+  }, [profile])
+
+  const handleSkipHome = useCallback(() => {
+    if (profile) markChefSequenceSeen(profile.user_id)
+    setPlayIntroSequence(false)
+    setView('chat')
+  }, [profile])
+
+  const handleSelectOrbitDish = useCallback(
+    (item: OrbitDishItem) => {
+      if (profile) markChefSequenceSeen(profile.user_id)
+      setPlayIntroSequence(false)
+      setPendingChatDraft(
+        `I'd like to order ${item.dishName} (${item.dishId}) from ${item.restaurantName} (${item.city})`,
+      )
+      setView('chat')
+    },
+    [profile],
+  )
+
+  const handleDraftConsumed = useCallback(() => setPendingChatDraft(''), [])
+
+  useEffect(() => {
+    if (profile) writeStoredView(profile.user_id, view)
+  }, [profile, view])
+
+  const handleLogout = () => {
+    clearStoredUiState(profile?.user_id)
+    setStoredToken(null)
+    setHasToken(false)
+    setProfile(null)
+    setCart(null)
+    setPlayIntroSequence(false)
+    setPendingChatDraft('')
+    setView('home')
+  }
+
+  // Protected route gate: unauthenticated users always enter via Login page
+  if (!hasToken) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <AuthPage onAuthenticated={handleAuthenticated} />
+      </MotionConfig>
+    )
+  }
+
+  if (!profile) {
+    return (
+      <div className="tabular-mono flex min-h-screen items-center justify-center bg-canvas text-xs uppercase tracking-[0.12em] text-bone-dim">
+        Booting Kitchen Core...
+      </div>
+    )
+  }
+
+  const navItems: { id: View; label: string; icon: typeof MessageSquare }[] = [
+    { id: 'home', label: 'Home', icon: Home },
+    { id: 'chat', label: 'Genie', icon: MessageSquare },
+    { id: 'discover', label: 'Discover', icon: Compass },
+    { id: 'orders', label: 'Orders', icon: Package },
+    { id: 'profile', label: 'Profile', icon: User },
+  ]
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-screen bg-canvas text-bone">
+        {/* Industrial Top Strip: IST Clock, Diet/Allergy Pills & /mcp Status */}
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-steel bg-surface/95 px-4 backdrop-blur">
+          <div className="flex min-w-0 items-center gap-3">
+            <button onClick={() => setView('home')} className="flex shrink-0 items-center gap-2">
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-molten/60 bg-molten-soft text-molten">
+                <Flame className="h-4 w-4" />
+              </div>
+              <span className="font-display text-lg font-bold leading-none text-bone">Twiggy Genie</span>
+            </button>
+
+            <div className="hidden items-center gap-1.5 border-l border-steel pl-3 md:flex">
+              <span className="tabular-mono inline-flex items-center gap-1.5 rounded border border-steel bg-canvas px-2 py-0.5 text-[10px] text-bone-muted">
+                IST {istTime}
+              </span>
+              <span className="industrial-stamp rounded border border-emeraldv/45 bg-emeraldv-soft px-2 py-0.5 text-[9px] font-bold text-emeraldv">
+                {profile.diet}
+              </span>
+              {profile.allergens.length > 0 && (
+                <span className="industrial-stamp rounded border border-hazard/45 bg-hazard-soft px-2 py-0.5 text-[9px] font-bold text-hazard">
+                  NO {profile.allergens.join('/')}
+                </span>
+              )}
+              <span className="tabular-mono hidden items-center gap-1 rounded border border-emeraldv/35 bg-canvas px-2 py-0.5 text-[9px] text-emeraldv xl:inline-flex">
+                <ShieldCheck className="h-3 w-3" /> /mcp ARMED
+              </span>
+            </div>
+          </div>
+
+          <nav className="flex shrink-0 items-center gap-1" aria-label="Main navigation">
+            {navItems.map((n) => (
+              <button
+                key={n.id}
+                onClick={() => setView(n.id)}
+                title={n.label}
+                aria-label={n.label}
+                aria-current={view === n.id ? 'page' : undefined}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.05em] transition ${
+                  view === n.id
+                    ? 'border-molten bg-molten text-canvas'
+                    : 'border-transparent text-bone-muted hover:border-steel hover:bg-canvas hover:text-bone'
+                }`}
+              >
+                <n.icon className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">{n.label}</span>
+              </button>
+            ))}
+            <button
+              onClick={handleLogout}
+              title="Log out"
+              aria-label="Log out"
+              className="ml-1 rounded-lg border border-transparent p-1.5 text-bone-muted hover:border-crimsonv/50 hover:text-crimsonv"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </nav>
+        </header>
+
+        <main>
+          {view === 'home' && (
+            <ChefOrbitHome
+              profile={profile}
+              playIntroSequence={playIntroSequence}
+              onSequenceComplete={handleSequenceComplete}
+              onSelectDish={handleSelectOrbitDish}
+              onAskGenie={handleSkipHome}
+              onSkip={handleSkipHome}
+            />
+          )}
+          {view === 'chat' && (
+            <GenieChatPage
+              profile={profile}
+              cart={cart}
+              onCartUpdated={setCart}
+              onNavigate={(t) => setView(t)}
+              initialDraft={pendingChatDraft}
+              onDraftConsumed={handleDraftConsumed}
+            />
+          )}
+          {view === 'discover' && <DiscoverPage defaultCity={profile.city} onCartUpdated={setCart} />}
+          {view === 'orders' && <OrdersPage />}
+          {view === 'profile' && <ProfilePage profile={profile} onUpdated={setProfile} />}
+        </main>
+      </div>
+    </MotionConfig>
+  )
+}
+
+export default App

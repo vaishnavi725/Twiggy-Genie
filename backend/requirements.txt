@@ -1,0 +1,36 @@
+# Core API & Validation
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+pydantic>=2.9.0
+pydantic-settings>=2.6.0
+email-validator>=2.2.0
+python-multipart>=0.0.12
+
+# Database & Migrations
+sqlalchemy>=2.0.36
+alembic>=1.14.0
+psycopg[binary]>=3.2.3
+
+# Security & Auth
+bcrypt>=4.2.0
+PyJWT>=2.9.0
+
+# Timezone & HTTP
+tzdata>=2024.2
+httpx>=0.27.2
+
+# MCP Server & Client (added for Phase 4)
+mcp>=1.3.0
+
+# AI / LangGraph (added for Phase 6)
+langgraph>=0.2.50
+langchain-core>=0.3.20
+langchain-google-genai>=2.0.6
+langchain-groq>=0.2.2
+
+# Optional Redis
+redis>=5.2.0
+
+# Testing
+pytest>=8.3.3
+pytest-asyncio>=0.24.0
