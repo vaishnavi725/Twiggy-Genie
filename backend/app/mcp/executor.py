@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.clock import Clock, SystemClock
@@ -69,7 +70,8 @@ class MCPToolExecutor:
         tok_sess = mcp_session_ctx.set(proxy)  # type: ignore[arg-type]
         tok_clock = mcp_clock_ctx.set(self.clock)
         try:
-            return fn(**kwargs)
+            out = fn(**kwargs)
+            return out.model_dump(mode="json") if isinstance(out, BaseModel) else out
         finally:
             mcp_user_id_ctx.reset(tok_user)
             mcp_session_ctx.reset(tok_sess)

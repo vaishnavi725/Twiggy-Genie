@@ -107,9 +107,15 @@ async def test_mcp_http_auth_and_all_eight_tools_end_to_end() -> None:
                     content_text = raw["result"]["content"][0]["text"]
                     return json.loads(content_text)
 
-                # 3. tools/list returns exact 8 tools
+                # 3. tools/list returns exact 8 tools, EACH with a typed JSON outputSchema!
                 listed = await rpc(tok_a, "tools/list")
-                assert {t["name"] for t in listed["result"]["tools"]} == EXPECTED_TOOLS
+                listed_tools = listed["result"]["tools"]
+                assert {t["name"] for t in listed_tools} == EXPECTED_TOOLS
+                for tool_def in listed_tools:
+                    schema = tool_def.get("outputSchema")
+                    assert isinstance(schema, dict), f"Missing outputSchema on {tool_def['name']}"
+                    assert schema.get("type") == "object"
+                    assert "ok" in schema.get("properties", {}), f"Missing 'ok' property in outputSchema on {tool_def['name']}"
 
                 # 4. search_restaurants (alias Bangalore -> Bengaluru, excludes closed R013 & R091)
                 sr = await call_tool(tok_a, "search_restaurants", {"city": "Bangalore", "open_only": True, "page_size": 25})
