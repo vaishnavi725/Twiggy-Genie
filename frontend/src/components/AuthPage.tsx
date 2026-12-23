@@ -207,9 +207,9 @@ export function AuthPage({ onAuthenticated }: Props) {
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#F25C22] text-white">
               <Flame className="h-4 w-4" />
             </span>
-            <span className="font-display text-2xl font-bold leading-none">Twiggy Genie</span>
+            <span className="font-display text-2xl font-bold leading-none">{t('brand')}</span>
           </div>
-          <p className="mt-1 text-xs text-[#FFE8D9]">Tell me what you're craving.</p>
+          <p className="mt-1 text-xs text-[#FFE8D9]">{t('tagline')}</p>
         </div>
       </div>
 

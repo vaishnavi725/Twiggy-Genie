@@ -323,7 +323,9 @@ export function GenieChatPage({
                 <span className="h-1.5 w-1.5 rounded-full bg-emeraldv pulse-open" />
                 {t('engineOnline')}
               </div>
-              <h2 className="font-display text-4xl font-bold text-bone">{t('whatCraving')}</h2>
+              <h2 className="font-display break-words text-2xl font-bold leading-snug text-bone sm:text-4xl">
+                {t('whatCraving')}
+              </h2>
               <p className="mt-2 text-xs leading-relaxed text-bone-muted">{t('chatIntro')}</p>
               <div className="mt-6 grid gap-2 text-left">
                 {[t('example1'), t('example2'), t('example3'), t('example4')].map((ex, i) => (
@@ -546,7 +548,7 @@ export function GenieChatPage({
 
         {!cart || cart.items.length === 0 ? (
           <div className="rounded-xl border border-dashed border-steel bg-canvas/70 p-5 text-center text-xs text-bone-dim">
-            Empty cart. Ask Genie or browse restaurants to add dishes.
+            {t('emptyCart')}
           </div>
         ) : (
           <div className="space-y-3.5">
@@ -615,15 +617,15 @@ export function GenieChatPage({
 
             <div className="space-y-1 text-xs">
               <div className="flex justify-between text-bone-muted">
-                <span>Subtotal</span>
+                <span>{t('subtotal')}</span>
                 <span className="tabular-mono text-bone">₹{cart.subtotal}</span>
               </div>
               <div className="flex justify-between text-bone-muted">
-                <span>Delivery fee</span>
+                <span>{t('deliveryFee')}</span>
                 <span className="tabular-mono text-bone">₹{cart.delivery_fee}</span>
               </div>
               <div className="receipt-rule flex justify-between pt-2 text-sm font-bold text-bone">
-                <span>Total</span>
+                <span>{t('total')}</span>
                 <span className="tabular-mono text-emeraldv">₹{cart.total_amount}</span>
               </div>
               <div className="tabular-mono flex items-center gap-1 text-[10px] text-bone-dim">
