@@ -18,6 +18,21 @@ type View = 'home' | 'chat' | 'discover' | 'orders' | 'profile'
 
 const VALID_VIEWS: View[] = ['home', 'chat', 'discover', 'orders', 'profile']
 
+export function resolveViewFromPath(pathname: string): View | null {
+  const clean = pathname.replace(/\/+$/, '').toLowerCase()
+  if (!clean || clean === '/') return null
+  if (clean === '/home') return 'home'
+  if (clean === '/chat' || clean === '/genie') return 'chat'
+  if (clean === '/discover' || clean === '/restaurants') return 'discover'
+  if (clean === '/orders') return 'orders'
+  if (clean === '/profile') return 'profile'
+  return null
+}
+
+export function pathForView(view: View): string {
+  return view === 'home' ? '/' : `/${view}`
+}
+
 function introKeyForUser(userId: string): string {
   return `twiggy_genie_chef_intro_seen:${userId}`
 }
@@ -96,14 +111,17 @@ export function App() {
       setProfile(me)
       setCart(c)
       setHasToken(true)
+      const deepView = resolveViewFromPath(window.location.pathname)
       const isDeepLink =
+        deepView !== null ||
         window.location.pathname !== '/' ||
         window.location.search.length > 0 ||
         window.location.hash.length > 0
       if (isDeepLink) {
+        const targetView = deepView || 'chat'
         setPlayIntroSequence(false)
-        setView('chat')
-        writeStoredView(me.user_id, 'chat')
+        setView(targetView)
+        writeStoredView(me.user_id, targetView)
       } else if (fromFreshLogin) {
         setPlayIntroSequence(shouldPlayChefSequence(me.user_id))
         setView('home')
@@ -160,8 +178,23 @@ export function App() {
   const handleDraftConsumed = useCallback(() => setPendingChatDraft(''), [])
 
   useEffect(() => {
-    if (profile) writeStoredView(profile.user_id, view)
+    if (!profile) return
+    writeStoredView(profile.user_id, view)
+    const nextPath = pathForView(view)
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({ view }, '', nextPath)
+    }
   }, [profile, view])
+
+  useEffect(() => {
+    const onPopState = () => {
+      if (!profile) return
+      const target = resolveViewFromPath(window.location.pathname) || 'home'
+      setView(target)
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [profile])
 
   const handleLogout = () => {
     clearStoredUiState(profile?.user_id)
@@ -172,6 +205,9 @@ export function App() {
     setPlayIntroSequence(false)
     setPendingChatDraft('')
     setView('home')
+    if (window.location.pathname !== '/') {
+      window.history.replaceState({}, '', '/')
+    }
   }
 
   // Protected route gate: unauthenticated users always enter via Login page
