@@ -49,9 +49,19 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
     }
   }
 
+  const prevQueryRef = useRef(query)
   useEffect(() => {
-    loadRestaurants()
-  }, [city, openOnly])
+    const queryChanged = prevQueryRef.current !== query
+    prevQueryRef.current = query
+    if (!queryChanged) {
+      void loadRestaurants(query)
+      return
+    }
+    const timer = setTimeout(() => {
+      void loadRestaurants(query)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [city, openOnly, query])
 
   const openMenu = async (r: Restaurant) => {
     const reqId = ++menuReqRef.current
@@ -125,10 +135,19 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && loadRestaurants()}
+              onKeyDown={(e) => e.key === 'Enter' && loadRestaurants(query)}
               placeholder={t('searchPlaceholder')}
+              aria-label={t('searchPlaceholder')}
               className="w-36 bg-transparent px-2 py-2 text-xs text-bone outline-none placeholder:text-bone-dim"
             />
+            <button
+              type="button"
+              onClick={() => loadRestaurants(query)}
+              aria-label="Search restaurants"
+              className="text-[10px] font-bold uppercase tracking-[0.06em] text-molten hover:opacity-80"
+            >
+              Go
+            </button>
           </div>
           <label className="tabular-mono flex items-center gap-1.5 rounded-lg border border-steel bg-surface px-3 py-2 text-[11px] font-medium text-bone-muted">
             <input type="checkbox" checked={openOnly} onChange={(e) => setOpenOnly(e.target.checked)} className="accent-emeraldv" />
