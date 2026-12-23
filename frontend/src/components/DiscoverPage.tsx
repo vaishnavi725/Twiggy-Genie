@@ -395,9 +395,13 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
                             {d.allergens_known ? `Allergens: ${d.allergens.join(', ') || 'none'}` : 'Allergens: UNKNOWN'}
                           </span>
                         </div>
-                        {!d.allowed_for_user && (
+                        {!d.allowed_for_user ? (
                           <p className="mt-1 text-[11px] font-medium text-crimsonv">{d.safety_reason}</p>
-                        )}
+                        ) : !selected.is_orderable_now ? (
+                          <p className="mt-1 text-[11px] font-medium text-hazard">
+                            Restaurant closed — {selected.open_status_reason}
+                          </p>
+                        ) : null}
                       </div>
                     </div>
                     <button
