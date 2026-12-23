@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy.orm import Session
 
 from app.agents.constraint_engine import MergedConstraints
+from app.agents.menu_rag import HybridMenuRAG
 from app.core.clock import Clock, SystemClock, is_restaurant_open_now
 from app.core.config import get_settings
 from app.guardrails.allergen import evaluate_allergen_safety
@@ -52,6 +53,8 @@ class RecommendationResult:
     dish_conflict_note: str | None = None
     restaurant_not_found_note: str | None = None
     alternative_suggestions: list[RankedDishRecommendation] = None  # type: ignore[assignment]
+    rag_hits_count: int = 0
+    rag_top_terms: list[str] = None  # type: ignore[assignment]
 
 
 class RecommendationEngine:
@@ -69,6 +72,7 @@ class RecommendationEngine:
         *,
         user_id: str,
         constraints: MergedConstraints,
+        query_text: str | None = None,
         limit: int = 5,
     ) -> RecommendationResult:
         addr = self.users.get_default_address(user_id)
@@ -95,6 +99,31 @@ class RecommendationEngine:
         dishes_by_rest = self.catalog.list_dishes_by_restaurants([r.id for r in restaurants])
         all_dish_ids = [d.id for dl in dishes_by_rest.values() for d in dl]
         allergen_map = self.catalog.get_allergens_map(all_dish_ids)
+
+        # Hybrid semantic RAG retrieval over sanitized descriptions & dish facets.
+        # RAG ONLY contributes a soft ranking signal AFTER hard backend safety checks below.
+        rag_query = (query_text or "").strip()
+        if not rag_query:
+            rag_parts = [
+                constraints.dish_query or "",
+                constraints.cuisine or "",
+                constraints.spice_preference or "",
+            ]
+            rag_query = " ".join(p for p in rag_parts if p).strip()
+        rag_scores = (
+            HybridMenuRAG(restaurants, dishes_by_rest).search(rag_query)
+            if rag_query
+            else {}
+        )
+        rag_top_terms: list[str] = []
+        if rag_scores:
+            top_hits = list(rag_scores.values())[:3]
+            seen_terms: set[str] = set()
+            for hit in top_hits:
+                for term in hit.matched_terms:
+                    if term not in seen_terms:
+                        seen_terms.add(term)
+                        rag_top_terms.append(term)
 
         excl_alg = excl_unk = excl_diet = excl_budget = excl_eta = closed_cnt = 0
         candidates: list[RankedDishRecommendation] = []
@@ -170,6 +199,9 @@ class RecommendationEngine:
 
                 # Soft scoring — NEVER overrides hard checks above
                 score = dish.rating * 10.0 + rest.rating * 4.0
+                rag_hit = rag_scores.get(dish.id)
+                if rag_hit:
+                    score += rag_hit.score * 18.0
                 if constraints.spice_preference == "spicy":
                     score += dish.spice_level * 8.0
                 elif constraints.spice_preference == "mild":
@@ -276,4 +308,6 @@ class RecommendationEngine:
             dish_conflict_note=conflict_note,
             restaurant_not_found_note=rest_not_found_note,
             alternative_suggestions=alternatives[:3],
+            rag_hits_count=len(rag_scores),
+            rag_top_terms=rag_top_terms[:6],
         )
