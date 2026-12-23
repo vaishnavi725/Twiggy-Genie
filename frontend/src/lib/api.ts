@@ -14,6 +14,11 @@ import type {
 } from '../types'
 
 const TOKEN_KEY = 'twiggy_genie_token'
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
+
+function apiUrl(path: string): string {
+  return `${API_BASE}${path}`
+}
 
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_KEY)
@@ -60,7 +65,7 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
     ...((init.headers as Record<string, string>) || {}),
   }
   if (token) headers['Authorization'] = `Bearer ${token}`
-  const resp = await fetch(path, { ...init, headers })
+  const resp = await fetch(apiUrl(path), { ...init, headers })
   if (!resp.ok) {
     throw await parseErrorResponse(resp, 'Request failed')
   }
@@ -146,7 +151,7 @@ export const api = {
     recommendations?: RecommendationSummary[]
   }> {
     const token = getStoredToken()
-    const resp = await fetch('/api/chat/stream', {
+    const resp = await fetch(apiUrl('/api/chat/stream'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
