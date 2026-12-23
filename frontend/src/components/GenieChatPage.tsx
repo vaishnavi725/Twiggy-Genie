@@ -24,6 +24,7 @@ import type {
   ChatMessage,
   ConversationSummary,
   OrderPreview,
+  OrderRecord,
   Profile,
   Restaurant,
   StreamEvent,
@@ -82,6 +83,31 @@ export function GenieChatPage({
   const [placingOrder, setPlacingOrder] = useState(false)
   const [cartNotice, setCartNotice] = useState('')
   const [cartError, setCartError] = useState('')
+  const [activeOrder, setActiveOrder] = useState<OrderRecord | null>(null)
+
+  const refreshActiveOrder = async () => {
+    try {
+      const orders = await api.listOrders()
+      const live = orders.find((o) =>
+        ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY'].includes(o.status),
+      )
+      setActiveOrder(live || null)
+    } catch {
+      // ignore transient poll failure
+    }
+  }
+
+  useEffect(() => {
+    void refreshActiveOrder()
+  }, [profile.user_id])
+
+  useEffect(() => {
+    if (!activeOrder) return
+    const timer = setInterval(() => {
+      void refreshActiveOrder()
+    }, 10000)
+    return () => clearInterval(timer)
+  }, [activeOrder?.id, activeOrder?.status])
   const [quickRestaurants, setQuickRestaurants] = useState<Restaurant[]>([])
   const [error, setError] = useState('')
 
@@ -177,7 +203,10 @@ export function GenieChatPage({
       writeStoredConvId(profile.user_id, res.conversation_id)
       if (res.cart) onCartUpdated(res.cart)
       if (res.preview) setActivePreview(res.preview)
-      if (res.order) setActivePreview(null)
+      if (res.order) {
+        setActivePreview(null)
+        void refreshActiveOrder()
+      }
       setMessages((prev) => [
         ...prev,
         {
@@ -251,6 +280,7 @@ export function GenieChatPage({
       setHighValueAck(false)
       setCartNotice('Order placed! Track it in Orders.')
       onCartUpdated(await api.getCart())
+      void refreshActiveOrder()
     } catch (e) {
       setCartError(e instanceof Error ? e.message : 'Order placement failed')
     } finally {
@@ -359,6 +389,32 @@ export function GenieChatPage({
 
       {/* Centre Pane: Genie SSE Stream & Expandable Step-Pipeline Tool Trace */}
       <section className="flex flex-col lg:col-span-6">
+        {activeOrder && (
+          <div
+            data-testid="chat-live-order-banner"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-emeraldv/40 bg-emeraldv-soft px-4 py-2 text-xs"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-emeraldv pulse-open" />
+              <span className="truncate font-semibold text-bone">
+                {activeOrder.restaurant_name}
+              </span>
+              <span className="industrial-stamp rounded border border-emeraldv/60 bg-canvas px-1.5 py-0.5 text-[9px] font-bold text-emeraldv">
+                {activeOrder.status.replace(/_/g, ' ')}
+              </span>
+              <span className="tabular-mono text-[10px] text-bone-muted">
+                ETA ~{activeOrder.eta_minutes}m
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('orders')}
+              className="tabular-mono text-[10px] font-bold uppercase tracking-[0.06em] text-emeraldv hover:underline"
+            >
+              View Order
+            </button>
+          </div>
+        )}
         <div className="flex-1 space-y-4 overflow-y-auto p-4 md:p-6 scrollbar-thin">
           {messages.length === 0 ? (
             <div className="mx-auto max-w-lg py-10 text-left">

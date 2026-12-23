@@ -82,7 +82,7 @@ _CONFIRM_NO_PAT = re.compile(r"^\s*(no|nope|don't|do not|stop|abort|never\s*mind
 class ExtractedConstraints:
     """Structured constraints parsed from a user request."""
 
-    intent: str = "discover"  # discover | order_dish | add_from_list | confirm_replace_cart | cart_view | cart_modify | cart_remove | track_order | cancel_order | confirm_yes | confirm_no | clarify
+    intent: str = "discover"  # discover | order_dish | add_from_list | confirm_replace_cart | your_usual | cart_view | cart_modify | cart_remove | track_order | cancel_order | confirm_yes | confirm_no | clarify
     diet: str | None = None
     allergens: list[str] = field(default_factory=list)
     city: str | None = None
@@ -215,6 +215,11 @@ def parse_request_constraints(
             m = re.search(r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", low)
             if m:
                 c.order_id_hint = m.group(1)
+        return c
+
+    # "Your usual" / reorder past favorite (always re-validates safety & asks confirmation!)
+    if re.search(r"\b(?:my|the|your)\s+usual\b|\breorder\s+(?:my\s+)?(?:usual|last|favorite|favourite)\b|\bsame\s+as\s+last\s+time\b", low):
+        c.intent = "your_usual"
         return c
 
     # Explicit cart-replace confirmation (checked BEFORE generic confirm_yes)

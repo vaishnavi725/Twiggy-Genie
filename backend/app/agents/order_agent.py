@@ -413,6 +413,53 @@ class OrderAgent:
             max_budget=max_budget,
         )
 
+    def reorder_usual(self, *, user_id: str, max_budget: int | None = None) -> OrderAgentResult:
+        """Look up the user's most ordered past dish, re-validate safety, and preview (never auto-place)."""
+        from collections import Counter
+        from app.services.order_service import OrderService
+
+        t0 = time.perf_counter()
+        past_orders = OrderService(self.db, clock=self.clock).list_orders(user_id)
+        if not past_orders:
+            return OrderAgentResult(
+                ok=False,
+                reply="You don't have any past orders yet, so I don't know your usual! Tell me what you're craving and I'll build a Safe Basket.",
+                action_taken="clarify",
+                asked_clarifying_question=True,
+                agent_steps=[self._step("Order Agent", "No past orders found for 'your usual'.", status="blocked", start=t0)],
+            )
+
+        counts: Counter[tuple[str, str, str]] = Counter()
+        for order in past_orders:
+            for item in order.items:
+                counts[(item.dish_id, item.name, order.restaurant_name)] += item.quantity
+
+        if not counts:
+            return OrderAgentResult(
+                ok=False,
+                reply="I couldn't find items in your past orders. Tell me what you'd like to eat today!",
+                action_taken="clarify",
+                asked_clarifying_question=True,
+            )
+
+        (dish_id, dish_name, rest_name), _ = counts.most_common(1)[0]
+        res = self.add_and_preview(
+            user_id=user_id,
+            dish_id=dish_id,
+            dish_name=dish_name,
+            quantity=1,
+            max_budget=max_budget,
+            allow_replace_restaurant=False,
+        )
+        if res.ok and res.preview:
+            p = res.preview
+            res.reply = (
+                f"Your usual is **{dish_name}** from **{rest_name}**. "
+                f"I re-checked all safety rules and prepared a preview: ₹{p['total_amount']} "
+                f"(ETA ~{p['eta_minutes']} min). Say **yes** to place it or **no** to cancel."
+            )
+        return res
+
     def confirm_replace(
         self,
         *,

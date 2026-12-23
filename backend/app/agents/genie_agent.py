@@ -303,6 +303,7 @@ class GenieAgent:
                 "confirm_no",
                 "confirm_replace_cart",
                 "add_from_list",
+                "your_usual",
                 "cart_view",
                 "cart_remove",
                 "cart_modify",
@@ -545,6 +546,11 @@ class GenieAgent:
             lang = state.get("language", "en")
             if ext.intent == "confirm_yes":
                 res = order_agent.confirm_yes(pend, lang=lang)
+                apply_res(res)
+                state["reply"] = res.reply
+                return state
+            if ext.intent == "your_usual":
+                res = order_agent.reorder_usual(user_id=uid, max_budget=mc.max_budget)
                 apply_res(res)
                 state["reply"] = res.reply
                 return state
