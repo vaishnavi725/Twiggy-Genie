@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Clock, Flame, Lock, Plus, Search, ShieldAlert, ShieldCheck, Star, Utensils } from 'lucide-react'
 import { api, ApiError } from '../lib/api'
 import { useI18n } from '../i18n'
@@ -24,21 +24,27 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
   const [toast, setToast] = useState('')
   const [replacePrompt, setReplacePrompt] = useState<{ dish: Dish; restaurantName: string; message: string } | null>(null)
   const [loading, setLoading] = useState(false)
+  const listReqRef = useRef(0)
+  const menuReqRef = useRef(0)
 
-  const loadRestaurants = async () => {
+  const loadRestaurants = async (overrideQuery?: string) => {
+    const reqId = ++listReqRef.current
+    const activeQuery = overrideQuery !== undefined ? overrideQuery : query
     setLoading(true)
     try {
       const res = await api.searchRestaurants({
         city,
         open_only: String(openOnly),
         page_size: '25',
-        ...(query ? { search: query } : {}),
+        ...(activeQuery ? { search: activeQuery } : {}),
       })
+      if (reqId !== listReqRef.current) return
       setRestaurants(res.items)
     } catch (e) {
+      if (reqId !== listReqRef.current) return
       setToast(e instanceof Error ? e.message : 'Failed to load restaurants')
     } finally {
-      setLoading(false)
+      if (reqId === listReqRef.current) setLoading(false)
     }
   }
 
@@ -47,12 +53,15 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
   }, [city, openOnly])
 
   const openMenu = async (r: Restaurant) => {
+    const reqId = ++menuReqRef.current
     setSelected(r)
     try {
       const res = await api.getMenu(r.id, true)
+      if (reqId !== menuReqRef.current) return
       setDishes(res.dishes)
       setExcludedCount(res.excluded_count)
     } catch (e) {
+      if (reqId !== menuReqRef.current) return
       setToast(e instanceof Error ? e.message : 'Failed to load menu')
     }
   }
