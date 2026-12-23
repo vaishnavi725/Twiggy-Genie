@@ -324,7 +324,7 @@ export function ChefOrbitHome({
                 const count = Math.max(items.length, 1)
                 const baseAngle = (idx / count) * 360 - 90
                 const thetaRad = ((baseAngle + angleDeg) * Math.PI) / 180
-                const radius = 226
+                const radius = 264
                 const isSelected = selectedId === item.dishId
                 const isHovered = hoveredItem?.dishId === item.dishId
                 const x = isSelected ? 0 : Math.cos(thetaRad) * radius
@@ -342,7 +342,10 @@ export function ChefOrbitHome({
                       setIsPaused(true)
                       setHoveredItem(item)
                     }}
-                    onMouseLeave={() => setHoveredItem(null)}
+                    onMouseLeave={() => {
+                      setIsPaused(false)
+                      setHoveredItem(null)
+                    }}
                     onFocus={() => {
                       setIsPaused(true)
                       setHoveredItem(item)
@@ -362,9 +365,11 @@ export function ChefOrbitHome({
                     transition={
                       isSelected
                         ? { duration: 0.36, ease: [0.22, 1, 0.36, 1] }
-                        : animateIntro && angleDeg < 1
-                          ? { duration: 0.8, delay: idx * 0.08, ease: [0.22, 1, 0.36, 1] }
-                          : { duration: 0.16, ease: 'linear' }
+                        : isPaused || prefersReduced
+                          ? { duration: 0 }
+                          : animateIntro && angleDeg < 1
+                            ? { duration: 0.8, delay: idx * 0.08, ease: [0.22, 1, 0.36, 1] }
+                            : { duration: 0.16, ease: 'linear' }
                     }
                     className={`group absolute left-1/2 top-1/2 -ml-[58px] -mt-[58px] flex h-[116px] w-[116px] flex-col items-center justify-center rounded-2xl border p-1.5 text-center transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-molten ${
                       isHovered
@@ -401,7 +406,7 @@ export function ChefOrbitHome({
               initial={animateIntro ? { opacity: 0, scale: 0.82 } : false}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: animateIntro ? 0.65 : 0, ease: [0.22, 1, 0.36, 1] }}
-              className="relative z-30 flex w-[250px] flex-col items-center text-center"
+              className="relative z-30 flex w-[224px] flex-col items-center text-center"
             >
               {/* Speech bubble updates dynamically on hover/focus */}
               <div
