@@ -1,6 +1,12 @@
 # Twiggy Genie
 
-Production-style AI food-ordering platform with hard backend safety guardrails, a **Genie Constraint Intelligence Engine**, a **LangGraph** multi-turn agent, and a remote **Streamable HTTP MCP server** at `/mcp`.
+Production-style AI food-ordering platform with hard backend safety guardrails, a **hybrid semantic menu RAG retriever**, a **multi-agent LangGraph pipeline** (`Planner` → `Search Agent` → `CartSafetyGate` → `Order Agent`), and a remote **Streamable HTTP MCP server** at `/mcp`.
+
+## Key Features & Improvements
+- **Illustrative Licensed Food Photos:** 24 distinct freely licensed Wikimedia Commons photos (`3` per cuisine across 8 cuisines) stored in `frontend/public/images/` and attributed in [ATTRIBUTION.md](frontend/public/images/ATTRIBUTION.md). Marked as **illustrative** because the supplied dataset has no images.
+- **Clean User-Facing UI:** Left-aligned example prompts, internal IDs (`D0001`, `R001`, etc.) hidden from normal user-facing views (still passed strictly internally to MCP tools and duplicate-name handling), and inline **Agent pipeline + MCP tool calls** trace inside chat.
+- **Hybrid Semantic Menu RAG (`backend/app/agents/menu_rag.py`):** Offline pure-Python BM25 + character 3-gram cosine + culinary concept expansion over dish names, cuisines, sanitized descriptions, and dietary/spice facets. **Hard backend filters always run after retrieval — RAG can never override diet, allergens, budget, ETA, or open hours.**
+- **Multi-Agent Architecture over MCP (`backend/app/mcp/executor.py`):** `Planner` routes requests to `Search Agent` (`search_restaurants`, `get_menu`) and `Order Agent` (`add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`). A deterministic **`CartSafetyGate`** (`backend/app/guardrails/cart_gate.py`) runs before every cart mutation. Zero orders are placed without user confirmation (`> ₹2,000` requires an extra hold check).
 
 ## Verified Dataset (`data/`)
 - `restaurants.csv` / `.json`: **120** restaurants (`R001`–`R120`), 20 each in Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune. **9** closed (`is_open=False`), **12** late-night (`18:00-02:00` IST), **8** prompt-injection flagged (`R007, R023, R041, R058, R077, R096, R111, R118`).
@@ -81,26 +87,42 @@ Each demo account has its own isolated cart, order history, and MCP Bearer token
 4. Choose **Streamable HTTP**, URL `http://localhost:8000/mcp/`, add header `Authorization: Bearer <jwt>`.
 5. Connect and invoke `tools/list`, `get_menu({"restaurant_id":"R001"})`, `add_to_cart`, `preview_order`, `place_order`.
 
-## Tests & 40-Intent Evaluation (Real Recorded Results)
+## Tests & Evaluations (Real Recorded Results)
 ```powershell
-# Backend tests (Unit + Guardrails + Constraint Engine + MCP Streamable HTTP + Genie Agent)
+# Backend tests (Unit + RAG + Multi-Agent Pipeline + MCP Streamable HTTP + Guardrails)
 cd backend; .venv\Scripts\pytest.exe -v
 
-# 40-intent end-to-end evaluation (generates JSON + Markdown reports)
-cd backend; .venv\Scripts\python.exe -m app.evaluations.runner
+# 25-request curated eval suite (diet, allergens, budget, ETA, closed, prompt injection, ambiguity)
+cd backend; .venv\Scripts\python.exe -m app.evaluations.runner --suite 25
+
+# 40-intent dataset evaluation (generates JSON + Markdown reports)
+cd backend; .venv\Scripts\python.exe -m app.evaluations.runner --suite 40
 
 # Frontend tests & build
 cd frontend; npm test; npm run build
 ```
 
-**Actual Evaluation Output (`backend/app/evaluations/reports/eval_report.md`):**
-- Clock: `2026-12-22T19:30:00+05:30` IST
-- LLM Polish Enabled: `False` *(no Gemini/Groq API key configured in local environment; deterministic LangGraph + Constraint Engine path ran end-to-end)*
-- **Task Success:** `40 / 40 (100.0%)`
-- **Violations:** `0` diet, `0` allergen/unknown, `0` budget, `0` confirmation, `0` injection, `0` wrong/closed restaurant
-- **Avg Tool/MCP Calls:** `1.75` | **Avg Latency:** `38.08 ms` | **Estimated LLM Cost:** `$0.000000`
-- Honest note: Intents `#15` (Delhi) and `#29` (Pune) ask for `"chicken biryani for two"` where no Hyderabadi Chicken Biryani exists in those cities; Genie honestly returned `refuse_or_alternative` with safe alternatives instead of fabricating a dish.
+**Recorded Results:**
+- **Backend `pytest`:** `35 passed, 1 skipped` *(Postgres 16 concurrency test skips when Docker Desktop is stopped; passed separately on live Postgres 16)*
+- **Frontend `vitest`:** `2 test files passed, 6 / 6 tests passed`
+- **25-Request Curated Suite (`backend/app/evaluations/reports/eval_report_25.md`):**
+  - LLM Polish Enabled: `False` *(deterministic path; no API key configured locally)*
+  - **Task Success:** `25 / 25 (100.0%)`
+  - **Violations:** `0` diet, `0` allergen/unknown, `0` budget, `0` confirmation, `0` injection, `0` wrong/closed restaurant, `0` wrong ETA
+  - **Avg Agent Steps:** `3.56` | **Avg Tool/MCP Calls:** `1.68` | **Avg Latency:** `55.0 ms` | **Estimated LLM Cost:** `$0.000000`
+- **40-Intent Evaluation (`backend/app/evaluations/reports/eval_report.md`):**
+  - Clock: `2026-12-22T19:30:00+05:30` IST | LLM Polish Enabled: `False`
+  - **Task Success:** `40 / 40 (100.0%)`
+  - **Violations:** `0` diet, `0` allergen/unknown, `0` budget, `0` confirmation, `0` injection, `0` wrong/closed restaurant, `0` wrong ETA
+  - **Avg Agent Steps:** `3.6` | **Avg Tool/MCP Calls:** `1.75` | **Avg Latency:** `67.33 ms` | **Estimated LLM Cost:** `$0.000000`
+  - Honest note: Requests whose exact dish or impossible ETA/budget cannot be satisfied (e.g., `"chicken biryani"` in Delhi/Pune, `"spicy lunch in 5 minutes"`, `"vegetarian meal under 50"`) honestly return `refuse_or_alternative` rather than fabricating items.
+
+## AI Usage & Trade-offs
+- **Zero fine-tuning:** No models are fine-tuned. All safety enforcement (diet, Jain, allergen/blank=`UNKNOWN`, budget, ETA, IST open hours, two-phase confirmation, injection sanitization) lives in deterministic backend Python code.
+- **Where AI / LLMs are used:** An optional Gemini/Groq model (via `GEMINI_API_KEY` / `GROQ_API_KEY`) only polishes already-verified factual replies inside `<untrusted_data>` framing. When no key is configured or an API errors, the app falls back cleanly to verified deterministic replies with zero fabricated traces.
+- **Key trade-offs:** Local pure-Python hybrid RAG (BM25 + char n-grams + concept synonyms) keeps tests fast, offline, and free vs. hosting an external vector database; a compact 4-node LangGraph router (`planner` → `search_agent` / `order_agent`) avoids unpredictable free-form ReAct loops while keeping every agent step transparent.
 
 ## Docs
-- [ARCHITECTURE.md](ARCHITECTURE.md) — system & ER diagrams, guardrails, two-phase design, scaling & trade-offs.
+- [ARCHITECTURE.md](ARCHITECTURE.md) — system & ER diagrams, multi-agent & RAG design, guardrails, scaling & trade-offs.
 - [DEBUGGING.md](DEBUGGING.md) — common failure modes and correlation-ID tracing.
+- [frontend/public/images/ATTRIBUTION.md](frontend/public/images/ATTRIBUTION.md) — full author, license, and source URL table for all 24 illustrative photos.

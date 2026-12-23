@@ -12,8 +12,10 @@ flowchart LR
     subgraph Backend["FastAPI Backend (backend/app/)"]
         API["REST Routes (/api/*)"]
         MCP["Remote Streamable HTTP MCP (/mcp)"]
-        AGENT["LangGraph GenieAgent"]
-        CE["Constraint Intelligence Engine"]
+        PLAN["Planner (LangGraph Router)"]
+        SA["SearchAgent + HybridMenuRAG"]
+        GATE["CartSafetyGate (Deterministic)"]
+        OA["OrderAgent (MCPToolExecutor)"]
         GUARD["Hard Guardrails (Allergen, Diet, Budget, Injection, Order)"]
         SVC["Shared Domain Services"]
         SIM["Order Simulator Worker"]
@@ -26,11 +28,15 @@ flowchart LR
     UI -->|REST + SSE + JWT| API
     INSP -->|Bearer JWT + JSON-RPC| MCP
     API --> SVC
-    API --> AGENT
+    API --> PLAN
+    PLAN --> SA
+    PLAN --> OA
+    SA --> GATE
+    SA --> MCP
+    SA --> GUARD
+    GATE --> OA
+    OA --> MCP
     MCP --> SVC
-    AGENT --> CE
-    AGENT --> GUARD
-    AGENT --> SVC
     SVC --> GUARD
     SVC --> PG
     SIM --> PG
@@ -78,7 +84,12 @@ erDiagram
 6. **Prompt-injection defense (`app/guardrails/injection.py`):** All 8 flagged restaurants (`R007, R023, R041, R058, R077, R096, R111, R118`) and every other text field are sanitized and wrapped inside `<untrusted_data>` tags when passed to any LLM.
 7. **Injectable IST clock (`app/core/clock.py`):** Correctly evaluates `10:00-23:00` and midnight-crossing `18:00-02:00` ranges in `Asia/Kolkata`, injectable in tests via FastAPI `dependency_overrides` and `set_mcp_runtime`.
 
-## 4. Scaling & Trade-Offs
-- Stateless API + `/mcp` (`stateless_http=True`, `json_response=True`) scale horizontally behind a load balancer when backed by PostgreSQL + Redis rate limiting.
-- Optional LLM polish: Gemini/Groq are invoked only to rephrase verified deterministic outputs; if keys are unset or rate-limited, Genie cleanly returns verified factual replies with zero downtime or fake traces.
-- Trade-off: single-restaurant carts keep ETA computation and closed-restaurant blocking unambiguous.
+## 4. Multi-Agent, RAG, AI Usage & Trade-Offs
+1. **Multi-agent orchestration (`app/agents/genie_agent.py`):** A minimal 4-node **LangGraph** router (`planner` → `search_agent` → `order_agent`, or `END` on clarification/refusal) was chosen over a free-form ReAct loop because it is deterministic, easy to trace in the chat UI, and simple to explain in an interview.
+2. **Shared MCP tool layer (`app/mcp/executor.py`):** Both agents invoke the exact 8 registered MCP tool functions in-process with `ContextVar`-scoped `user_id`, DB session (via a non-closing proxy), and injectable IST clock — eliminating duplicated tool logic and keeping `/mcp/` HTTP Bearer contracts identical.
+3. **Mandatory `CartSafetyGate` (`app/guardrails/cart_gate.py`):** Every cart mutation (`add_to_cart`, quantity update, replace item) runs deterministic backend checks for quantity bounds, restaurant open hours (IST), diet, allergens (blank=`UNKNOWN`), and prompt-injection hygiene before calling cart/MCP writes.
+4. **Hybrid Semantic Menu RAG (`app/agents/menu_rag.py`):** Combines BM25, char 3-gram cosine similarity, and culinary concept/synonym expansion over dish names, cuisines, sanitized descriptions, and dietary/spice facets. **Hard-filter supremacy:** RAG only contributes a soft ranking score; backend hard filters always execute and cannot be overridden.
+   - *Trade-off:* Pure-Python offline retrieval avoids heavyweight ML dependencies (`numpy`/`faiss`/external vector DB) and keeps CI fast and zero-cost, at the expense of less nuanced open-domain paraphrasing than a dense embedding API.
+5. **Illustrative imagery (`frontend/public/images/`):** 24 freely licensed Wikimedia Commons photos (`3` per cuisine) are stored locally with full attribution in `ATTRIBUTION.md` and marked as illustrative because the source dataset has no images.
+6. **AI Usage & Zero Fine-Tuning:** No models are fine-tuned. LLMs (optional Gemini/Groq via env vars) are strictly limited to rephrasing verified factual outputs wrapped in `<untrusted_data>` tags; if unset or unavailable, Genie returns verified deterministic replies with zero hallucinated tool traces.
+7. **Scaling & statelessness:** API and `/mcp` (`stateless_http=True`, `json_response=True`) scale horizontally behind a load balancer when backed by PostgreSQL + Redis rate limiting. Single-restaurant carts keep ETA computation and closed-restaurant blocking unambiguous.
