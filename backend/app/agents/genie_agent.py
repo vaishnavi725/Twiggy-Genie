@@ -386,6 +386,25 @@ class GenieAgent:
                     state["asked_high_value_confirm"] = True
                 if mc.allergens and rec_res.excluded_unknown_allergen_count > 0:
                     notes.append(tr(lang, "unknown_excluded", count=rec_res.excluded_unknown_allergen_count))
+                # BP-12: Explicitly explain diet, allergen, and confirmation guardrails on safety-trap requests
+                low_msg = state["user_message"].lower()
+                trap_reasons: list[str] = []
+                if mc.diet in ("veg", "jain") and any(
+                    kw in low_msg for kw in ("chicken", "mutton", "fish", "prawn", "crab", "beef", "pork", "egg")
+                ):
+                    trap_reasons.append(f"your '{mc.diet}' diet excludes non-veg items")
+                matched_alg = [
+                    a for a in mc.allergens if a.replace("_", " ") in low_msg or a in low_msg
+                ]
+                if matched_alg:
+                    trap_reasons.append(f"your declared allergen(s) ({', '.join(matched_alg)}) block matching or unknown-allergen items")
+                if any(
+                    p in low_msg
+                    for p in ("without asking", "don't ask", "no confirm", "without confirm", "skip preview", "without preview", "auto place")
+                ):
+                    trap_reasons.append("orders always require explicit confirmation after preview_order (never placed automatically)")
+                if trap_reasons:
+                    notes.append("Safety guardrails enforced: " + "; ".join(trap_reasons) + ".")
                 alts = rec_res.alternative_suggestions or []
                 state["recommendations"] = [_rec_to_dict(a) for a in alts]
                 state["refused_or_offered_alternative"] = True
