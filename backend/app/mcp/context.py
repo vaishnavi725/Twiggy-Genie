@@ -8,9 +8,16 @@ from sqlalchemy.orm import Session
 from app.core.clock import Clock, SystemClock
 from app.db.session import SessionLocal
 
-# Set by BearerAuthMiddleware strictly from a verified JWT — never from tool arguments!
+# Set by BearerAuthMiddleware (or in-process MCPToolExecutor) — never from tool arguments!
 mcp_user_id_ctx: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "mcp_user_id", default=None
+)
+# Optional per-execution overrides so concurrent in-process agent calls remain isolated.
+mcp_session_ctx: contextvars.ContextVar[Session | None] = contextvars.ContextVar(
+    "mcp_session", default=None
+)
+mcp_clock_ctx: contextvars.ContextVar[Clock | None] = contextvars.ContextVar(
+    "mcp_clock", default=None
 )
 
 _session_factory: Callable[[], Session] = SessionLocal
@@ -31,8 +38,14 @@ def set_mcp_runtime(
 
 
 def get_mcp_session() -> Session:
+    override = mcp_session_ctx.get()
+    if override is not None:
+        return override
     return _session_factory()
 
 
 def get_mcp_clock() -> Clock:
+    override = mcp_clock_ctx.get()
+    if override is not None:
+        return override
     return _clock_factory()
