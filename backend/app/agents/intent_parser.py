@@ -82,7 +82,7 @@ _CONFIRM_NO_PAT = re.compile(r"^\s*(no|nope|don't|do not|stop|abort|never\s*mind
 class ExtractedConstraints:
     """Structured constraints parsed from a user request."""
 
-    intent: str = "discover"  # discover | order_dish | cart_view | cart_modify | cart_remove | track_order | cancel_order | confirm_yes | confirm_no | clarify
+    intent: str = "discover"  # discover | order_dish | add_from_list | confirm_replace_cart | cart_view | cart_modify | cart_remove | track_order | cancel_order | confirm_yes | confirm_no | clarify
     diet: str | None = None
     allergens: list[str] = field(default_factory=list)
     city: str | None = None
@@ -99,6 +99,9 @@ class ExtractedConstraints:
     ambiguous_safety: bool = False
     language: str = "en"
     replace_action: bool = False
+    replace_target: str | None = None
+    selected_ordinal: int | None = None
+    confirm_replace_cart: bool = False
     remove_last: bool = False
     order_id_hint: str | None = None
 
@@ -212,6 +215,25 @@ def parse_request_constraints(
             m = re.search(r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", low)
             if m:
                 c.order_id_hint = m.group(1)
+        return c
+
+    # Explicit cart-replace confirmation (checked BEFORE generic confirm_yes)
+    if re.search(r"\b(?:yes[,!\s]+)?(?:replace|switch|overwrite)\s+(?:my\s+|the\s+)?cart\b|\byes[,!\s]+replace\s+it\b", low):
+        c.intent = "confirm_replace_cart"
+        c.confirm_replace_cart = True
+        return c
+
+    # Ordinal selection from the last shown list (e.g. "add the first one", "pick #2", "add option 1")
+    _ORD_MAP = {"first": 1, "1st": 1, "one": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4, "fifth": 5, "5th": 5, "last": -1}
+    m_ord = re.search(
+        r"\b(?:add|pick|choose|take|select|get|order)\s+(?:the\s+)?(?:(first|1st|second|2nd|third|3rd|fourth|4th|fifth|5th|last)\s+(?:one|option|item|dish)|(?:#|option\s+|number\s+|no\.?\s*)([1-5]))\b",
+        low,
+    )
+    if m_ord:
+        raw_ord = m_ord.group(1) or m_ord.group(2)
+        c.intent = "add_from_list"
+        c.selected_ordinal = int(raw_ord) if raw_ord.isdigit() else _ORD_MAP[raw_ord]
+        c.quantity = _extract_quantity(low) or 1
         return c
 
     # Confirmation responses (English)

@@ -24,6 +24,7 @@ class OrderAgentResult:
     preview: dict[str, Any] | None = None
     order: dict[str, Any] | None = None
     new_pending_confirmation: dict[str, Any] | None = None
+    new_pending_cart_replace: dict[str, Any] | None = None
     asked_high_value_confirm: bool = False
     asked_clarifying_question: bool = False
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
@@ -252,6 +253,125 @@ class OrderAgent:
             agent_steps=[gate_step, self._step("Order Agent", f"Replaced with {pick['name']} via MCP add_to_cart.", start=t0)],
         )
 
+    def _check_cart_restaurant_conflict(
+        self,
+        *,
+        dish_id: str,
+        dish_name: str,
+        quantity: int,
+        max_budget: int | None,
+    ) -> OrderAgentResult | None:
+        """Never silently clear/replace items from a different restaurant; ask first."""
+        cart = self.mcp.call("view_cart")
+        items = cart.get("items", []) if cart.get("ok") else []
+        if not items:
+            return None
+        dish_row = self.cart_svc.catalog.get_dish(dish_id)
+        if not dish_row:
+            return None
+        current_rest_id = cart.get("restaurant_id")
+        if not current_rest_id or current_rest_id == dish_row.restaurant_id:
+            return None
+        target_rest = self.cart_svc.catalog.get_restaurant(dish_row.restaurant_id)
+        target_rest_name = target_rest.name if target_rest else "the new restaurant"
+        current_rest_name = cart.get("restaurant_name") or "another restaurant"
+        return OrderAgentResult(
+            ok=False,
+            reply=(
+                f"Your cart already has items from **{current_rest_name}**. "
+                f"I won't silently replace your cart. Would you like me to replace it with "
+                f"**{quantity}× {dish_name}** from **{target_rest_name}**? "
+                "(Say **'yes, replace cart'** to switch, or **'no'** to keep your current cart.)"
+            ),
+            action_taken="confirm_replace_cart_needed",
+            asked_clarifying_question=True,
+            new_pending_cart_replace={
+                "dish_id": dish_id,
+                "dish_name": dish_name,
+                "restaurant_id": dish_row.restaurant_id,
+                "restaurant_name": target_rest_name,
+                "quantity": quantity,
+                "max_budget": max_budget,
+            },
+            tool_calls=[
+                {
+                    "tool": "view_cart",
+                    "agent": "Order Agent",
+                    "args": {},
+                    "ok": True,
+                    "summary": f"Cart holds {len(items)} item(s) from {current_rest_name}; asked before replacing.",
+                }
+            ],
+            agent_steps=[
+                self._step(
+                    "Order Agent",
+                    f"Blocked silent cart replace ({current_rest_name} vs {target_rest_name}); awaiting user confirmation.",
+                    status="blocked",
+                    start=time.perf_counter(),
+                )
+            ],
+        )
+
+    def add_from_list(
+        self,
+        *,
+        user_id: str,
+        last_recommendations: list[dict[str, Any]],
+        ordinal: int,
+        quantity: int,
+        max_budget: int | None,
+    ) -> OrderAgentResult:
+        """Pick an item by 1-based ordinal from the last shown list; never silently replace cart."""
+        t0 = time.perf_counter()
+        if not last_recommendations:
+            return OrderAgentResult(
+                ok=False,
+                reply="I haven't shown a list of dishes in this conversation yet. Tell me what you're craving first!",
+                action_taken="clarify",
+                asked_clarifying_question=True,
+                agent_steps=[self._step("Order Agent", "No prior shown list in conversation.", status="blocked", start=t0)],
+            )
+        idx = len(last_recommendations) - 1 if ordinal == -1 else ordinal - 1
+        if idx < 0 or idx >= len(last_recommendations):
+            return OrderAgentResult(
+                ok=False,
+                reply=f"I only showed {len(last_recommendations)} option(s) — please pick a number between 1 and {len(last_recommendations)}.",
+                action_taken="clarify",
+                asked_clarifying_question=True,
+                agent_steps=[self._step("Order Agent", f"Ordinal {ordinal} out of range ({len(last_recommendations)} shown).", status="blocked", start=t0)],
+            )
+        rec = last_recommendations[idx]
+        return self.add_and_preview(
+            user_id=user_id,
+            dish_id=rec["dish_id"],
+            dish_name=rec["dish_name"],
+            quantity=quantity,
+            max_budget=max_budget,
+        )
+
+    def confirm_replace(
+        self,
+        *,
+        user_id: str,
+        pending_replace: dict[str, Any] | None,
+    ) -> OrderAgentResult:
+        """Execute an explicitly confirmed cart replacement across restaurants."""
+        if not pending_replace:
+            return OrderAgentResult(
+                ok=False,
+                reply="There's no pending cart replacement to confirm. What would you like to order?",
+                action_taken="clarify",
+                asked_clarifying_question=True,
+            )
+        return self.add_and_preview(
+            user_id=user_id,
+            dish_id=pending_replace["dish_id"],
+            dish_name=pending_replace["dish_name"],
+            quantity=int(pending_replace.get("quantity", 1)),
+            max_budget=pending_replace.get("max_budget"),
+            allow_replace_restaurant=True,
+        )
+
     def add_and_preview(
         self,
         *,
@@ -260,8 +380,9 @@ class OrderAgent:
         dish_name: str,
         quantity: int,
         max_budget: int | None,
+        allow_replace_restaurant: bool = False,
     ) -> OrderAgentResult:
-        """Run CartSafetyGate -> MCP add_to_cart -> MCP preview_order (NEVER places order)."""
+        """Run CartSafetyGate -> MCP add_to_cart -> MCP preview_order (NEVER silently replaces or places)."""
         t_gate = time.perf_counter()
         gate_res = self.gate.check_dish_change(user_id=user_id, dish_id=dish_id, quantity=quantity)
         gate_step = self._step(
@@ -278,9 +399,23 @@ class OrderAgent:
                 agent_steps=[gate_step],
             )
 
+        if not allow_replace_restaurant:
+            conflict = self._check_cart_restaurant_conflict(
+                dish_id=dish_id,
+                dish_name=dish_name,
+                quantity=quantity,
+                max_budget=max_budget,
+            )
+            if conflict is not None:
+                return conflict
+
         t0 = time.perf_counter()
-        self.cart_svc.clear_cart(user_id)
-        add_res = self.mcp.call("add_to_cart", dish_id=dish_id, quantity=quantity, replace_restaurant=True)
+        add_res = self.mcp.call(
+            "add_to_cart",
+            dish_id=dish_id,
+            quantity=quantity,
+            replace_restaurant=allow_replace_restaurant,
+        )
         tool_calls = [
             {
                 "tool": "add_to_cart",

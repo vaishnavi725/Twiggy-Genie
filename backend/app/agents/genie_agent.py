@@ -39,6 +39,8 @@ class GenieState(TypedDict, total=False):
     language: str
     profile: dict[str, Any]
     pending_confirmation: dict[str, Any] | None
+    pending_cart_replace: dict[str, Any] | None
+    last_recommendations: list[dict[str, Any]]
     has_active_cart: bool
     extracted: ExtractedConstraints
     constraints: MergedConstraints
@@ -58,6 +60,7 @@ class GenieState(TypedDict, total=False):
     asked_high_value_confirm: bool
     refused_or_offered_alternative: bool
     new_pending_confirmation: dict[str, Any] | None
+    new_pending_cart_replace: dict[str, Any] | None
     llm_tokens_est: int
 
 
@@ -159,6 +162,25 @@ class GenieAgent:
                 return meta["pending_confirmation"]
         return None
 
+    def _last_recommendations(self, user_id: str, conversation_id: str) -> list[dict[str, Any]]:
+        msgs = self.conv_mgr.get_messages(user_id, conversation_id, limit=50)
+        for m in reversed(msgs):
+            meta = m.meta or {}
+            recs = meta.get("recommendations")
+            if isinstance(recs, list) and recs:
+                return recs
+        return []
+
+    def _last_pending_cart_replace(self, user_id: str, conversation_id: str) -> dict[str, Any] | None:
+        msgs = self.conv_mgr.get_messages(user_id, conversation_id, limit=50)
+        for m in reversed(msgs):
+            meta = m.meta or {}
+            if meta.get("clear_pending_replace"):
+                return None
+            if meta.get("pending_cart_replace"):
+                return meta["pending_cart_replace"]
+        return None
+
     def _optional_llm_polish(
         self,
         *,
@@ -216,6 +238,8 @@ class GenieAgent:
 
         profile = self.user_svc.get_profile(user_id)
         pending = self._last_pending_confirmation(user_id, conv.id)
+        pending_replace = self._last_pending_cart_replace(user_id, conv.id)
+        last_recs = self._last_recommendations(user_id, conv.id)
         cart_before = self.cart_svc.get_summary(user_id)
         self.conv_mgr.add_message(user_id=user_id, conversation_id=conv.id, role="user", content=message)
 
@@ -231,6 +255,8 @@ class GenieAgent:
             "language": (language or "en")[:2].lower(),
             "profile": profile.model_dump(),
             "pending_confirmation": pending,
+            "pending_cart_replace": pending_replace,
+            "last_recommendations": last_recs,
             "has_active_cart": bool(cart_before.items),
             "tool_trace": [],
             "agent_steps": [],
@@ -275,6 +301,8 @@ class GenieAgent:
             elif ext.intent in (
                 "confirm_yes",
                 "confirm_no",
+                "confirm_replace_cart",
+                "add_from_list",
                 "cart_view",
                 "cart_remove",
                 "cart_modify",
@@ -445,6 +473,8 @@ class GenieAgent:
                     state["order"] = res.order
                 if res.new_pending_confirmation is not None:
                     state["new_pending_confirmation"] = res.new_pending_confirmation
+                if res.new_pending_cart_replace is not None:
+                    state["new_pending_cart_replace"] = res.new_pending_cart_replace
                 if res.asked_high_value_confirm:
                     state["asked_high_value_confirm"] = True
                 if res.asked_clarifying_question:
@@ -518,8 +548,45 @@ class GenieAgent:
                 apply_res(res)
                 state["reply"] = res.reply
                 return state
+            if ext.intent == "confirm_replace_cart":
+                res = order_agent.confirm_replace(
+                    user_id=uid,
+                    pending_replace=state.get("pending_cart_replace"),
+                )
+                apply_res(res)
+                if res.ok and res.preview:
+                    state["new_pending_cart_replace"] = {"__clear__": True}
+                    p = res.preview
+                    state["reply"] = (
+                        f"Replaced your cart and prepared a preview: **{p['restaurant_name']}** — "
+                        f"₹{p['total_amount']} (ETA ~{p['eta_minutes']} min).\n\n"
+                        f"{tr(lang, 'preview_confirm')}"
+                    )
+                else:
+                    state["reply"] = res.reply
+                return state
+            if ext.intent == "add_from_list":
+                res = order_agent.add_from_list(
+                    user_id=uid,
+                    last_recommendations=state.get("last_recommendations", []),
+                    ordinal=ext.selected_ordinal or 1,
+                    quantity=ext.quantity or 1,
+                    max_budget=mc.max_budget,
+                )
+                apply_res(res)
+                if res.ok and res.preview:
+                    p = res.preview
+                    state["reply"] = (
+                        f"Added from your last list and prepared a preview at **{p['restaurant_name']}** — "
+                        f"₹{p['total_amount']} (ETA ~{p['eta_minutes']} min).\n\n"
+                        f"{tr(lang, 'preview_confirm')}"
+                    )
+                else:
+                    state["reply"] = res.reply
+                return state
             if ext.intent == "confirm_no":
                 state["new_pending_confirmation"] = {"__clear__": True}
+                state["new_pending_cart_replace"] = {"__clear__": True}
                 state["action_taken"] = "cancelled_preview"
                 self._emit_step(
                     state,
@@ -604,6 +671,14 @@ class GenieAgent:
                 msg_meta["clear_pending"] = True
             else:
                 msg_meta["pending_confirmation"] = pending_update
+        replace_update = final_state.get("new_pending_cart_replace")
+        if replace_update:
+            if replace_update.get("__clear__"):
+                msg_meta["clear_pending_replace"] = True
+            else:
+                msg_meta["pending_cart_replace"] = replace_update
+        if final_state.get("recommendations"):
+            msg_meta["recommendations"] = final_state["recommendations"]
         if final_state.get("preview"):
             msg_meta["preview"] = final_state["preview"]
 
