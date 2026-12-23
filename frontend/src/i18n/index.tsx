@@ -2,8 +2,9 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { en, type TranslationDict, type TranslationKey } from './locales/en'
 import { hi } from './locales/hi'
 import { kn } from './locales/kn'
+import { ta } from './locales/ta'
 
-export type LocaleCode = 'en' | 'hi' | 'kn'
+export type LocaleCode = 'en' | 'hi' | 'kn' | 'ta'
 
 export interface LocaleOption {
   code: LocaleCode
@@ -16,12 +17,14 @@ export const SUPPORTED_LOCALES: LocaleOption[] = [
   { code: 'en', nativeLabel: 'English', englishName: 'English' },
   { code: 'hi', nativeLabel: 'हिन्दी', englishName: 'Hindi' },
   { code: 'kn', nativeLabel: 'ಕನ್ನಡ', englishName: 'Kannada' },
+  { code: 'ta', nativeLabel: 'தமிழ்', englishName: 'Tamil' },
 ]
 
 const DICTIONARIES: Record<LocaleCode, Partial<TranslationDict>> = {
   en,
   hi,
   kn,
+  ta,
 }
 
 const STORAGE_KEY = 'twiggy_genie_lang'

@@ -58,6 +58,16 @@ LANGUAGE_CASES: dict[str, dict[str, str]] = {
         "confirm_marker": "ಹೌದು",
         "cancel_marker": "ರದ್ದು",
     },
+    "ta": {
+        "order_query": "300 ரூபாய்க்குள் 30 நிமிடத்தில் காரமான சைவ உணவு வேண்டும், வேர்க்கடலை வேண்டாம்",
+        "roman_query": "enakku 300 roobai ulle 30 nimidam kaaram saivam venum, verkadalai vendam",
+        "confirm_yes": "ஆம், ஆர்டர் செய்",
+        "cancel": "ஆர்டர் ரத்து செய்",
+        "ambiguous": "எனக்கு ஏதோ ஒவ்வாமை உள்ளது",
+        "reply_marker": "ஆர்டர் செய்யப்பட்டது",
+        "confirm_marker": "ஆம்",
+        "cancel_marker": "ரத்து",
+    },
 }
 
 

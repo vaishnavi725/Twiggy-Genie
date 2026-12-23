@@ -91,6 +91,44 @@ _LANG_RULES: dict[str, dict[str, object]] = {
         "ambiguous_diet": re.compile(r"ಉಪವಾಸ|ಸಾತ್ವಿಕ|\b(upavasa|satvik|sattvik)\b", re.I),
         "allergy_word": re.compile(r"ಅಲರ್ಜಿ|allergy|allergic", re.I),
     },
+    "ta": {
+        "script": re.compile(r"[\u0B80-\u0BFF]"),
+        "roman_markers": re.compile(
+            r"\b(enakku|venum|vendam|vendaam|ulle|roobai|rubai|nimidam|nimisham|"
+            r"saivam|saiva|verkadalai|nilakadalai|kaaram|karam|aam|aama|sari|illai|"
+            r"rattu|rathu|kaattu|kaatu|paal|kothumai|muttai|iraal|munthiri|viratham)\b",
+            re.I,
+        ),
+        "diet": [
+            (re.compile(r"ஜெயின்|ஜைன்|\bjain\b", re.I), "jain"),
+            (re.compile(r"அசைவம்|நான்[\s-]?வெஜ்|\bnon[\s-]?veg\b|\basaivam\b", re.I), "nonveg"),
+            (re.compile(r"முட்டை[\s-]?உணவு|எக்கெட்டேரியன்|\beggetarian\b", re.I), "eggetarian"),
+            (re.compile(r"சைவம்|சைவ|வெஜ்|\bsaivam\b|\bsaiva\b|\bveg\b|\bvegetarian\b", re.I), "veg"),
+        ],
+        "allergens": [
+            (re.compile(r"வேர்க்கடலை|நிலக்கடலை|கடலை|\bverkadalai\b|\bnilakadalai\b|\bpeanuts?\b", re.I), "peanut"),
+            (re.compile(r"பால்|டெய்ரி|\bpaal\b|\bdairy\b|\bmilk\b", re.I), "dairy"),
+            (re.compile(r"கோதுமை|குளூட்டன்|\bkothumai\b|\bgodhumai\b|\bgluten\b|\bwheat\b", re.I), "gluten"),
+            (re.compile(r"சோயா|\bsoya?\b", re.I), "soy"),
+            (re.compile(r"முட்டை|\bmuttai\b|\beggs?\b", re.I), "egg"),
+            (re.compile(r"இறால்|ஷெல்ஃபிஷ்|\biraal\b|\bshellfish\b|\bprawns?\b", re.I), "shellfish"),
+            (re.compile(r"பாதாம்|முந்திரி|கொட்டை|\bmunthiri\b|\bbadham\b|\bnuts?\b|\btree\s*nuts?\b", re.I), "tree_nut"),
+        ],
+        "negation": re.compile(r"வேண்டாம்|இல்லை|இல்லாமல்|ஒவ்வாமை|தவிர|\b(vendam|vendaam|illai|illamal|allergy|allergic|no|without|free|avoid)\b", re.I),
+        "budget": re.compile(r"(?:₹|rs\.?|inr|ரூபாய்|ரூ\.?|roobai|rubai|rupees?)?\s*(\d{2,6})\s*(?:₹|rs\.?|inr|ரூபாய்|ரூ\.?|roobai|rubai|rupees?)?\s*(?:உள்|குள்|கீழ்|ulle|under|below|max)?", re.I),
+        "budget_ctx": re.compile(r"₹|rs\.?|inr|ரூபாய்|ரூ\.?|roobai|rubai|rupees?|உள்|குள்|பட்ஜெட்|ulle|budget|under|below|max", re.I),
+        "eta": re.compile(r"(\d{1,3})\s*(?:நிமிட\S*|nimid\w*|nimish\w*|min|mins|minutes?)(?:[\s,!?.]|$)", re.I),
+        "spicy": re.compile(r"காரம்|காரமான|மசாலா|\bkaaram\b|\bkaram\b|\bspicy\b|\bhot\b", re.I),
+        "mild": re.compile(r"காரமில்லாத|லேசான|மென்மையான|\bmild\b|\blight\b", re.I),
+        "confirm_yes": re.compile(r"^(ஆம்|ஆமா|சரி|நிச்சயமாக|ஆர்டர்\s*செய்யவும்|ஆர்டர்\s*செய்|aam|aama|sari|order\s+sey)(?:[\s,!?.]|$)", re.I),
+        "confirm_no": re.compile(r"^(வேண்டாம்|இல்லை|நிறுத்து|vendam|vendaam|illai)(?:[\s,!?.]|$)", re.I),
+        "cart_view": re.compile(r"கார்ட்\s*(காட்டு|பார்க்க)|\bcart\s+(kaattu|kaatu|paaru)\b", re.I),
+        "cart_remove": re.compile(r"கடைசி\s*(உணவு|ஐட்டம்)?\s*நீக்கு|\blast\s*(item)?\s*neekku\b", re.I),
+        "cancel_order": re.compile(r"ஆர்டர்\s*ரத்து|ரத்து\s*செய்யவும்|ரத்து\s*செய்|\b(order\s+)?rattu\b|\brathu\b|\bcancel\b", re.I),
+        "track_order": re.compile(r"ஆர்டர்\s*(எங்கே|நிலை|டிராக்)|\border\s*(enge|status|track)\b", re.I),
+        "ambiguous_diet": re.compile(r"விரதம்|உபவாசம்|சாத்வீகம்|\b(viratham|upavasam|satvik)\b", re.I),
+        "allergy_word": re.compile(r"ஒவ்வாமை|அலர்ஜி|allergy|allergic", re.I),
+    },
 }
 
 
