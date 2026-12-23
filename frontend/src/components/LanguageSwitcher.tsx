@@ -24,7 +24,7 @@ export function LanguageSwitcher({ variant = 'dark', className = '' }: Props) {
         aria-label={t('languageLabel')}
         value={locale}
         onChange={(e) => setLocale(e.target.value as LocaleCode)}
-        className="max-w-[92px] cursor-pointer bg-transparent text-[11px] font-semibold outline-none sm:max-w-none"
+        className="max-w-[78px] cursor-pointer bg-transparent text-[11px] font-semibold outline-none sm:max-w-none"
       >
         {SUPPORTED_LOCALES.map((opt) => (
           <option key={opt.code} value={opt.code} className="bg-surface text-bone">

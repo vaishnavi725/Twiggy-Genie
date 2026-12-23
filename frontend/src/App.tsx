@@ -202,13 +202,19 @@ export function App() {
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-canvas text-bone">
         {/* Industrial Top Strip: IST Clock, Diet/Allergy Pills & /mcp Status */}
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-steel bg-surface/95 px-4 backdrop-blur">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-steel bg-surface/95 px-2.5 backdrop-blur sm:px-4">
           <div className="flex min-w-0 items-center gap-3">
-            <button onClick={() => setView('home')} className="flex shrink-0 items-center gap-2">
+            <button
+              onClick={() => setView('home')}
+              aria-label={t('brand')}
+              className="flex shrink-0 items-center gap-2"
+            >
               <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-molten/60 bg-molten-soft text-molten">
                 <Flame className="h-4 w-4" />
               </div>
-              <span className="font-display text-lg font-bold leading-none text-bone">Twiggy Genie</span>
+              <span className="hidden font-display text-lg font-bold leading-none text-bone sm:inline">
+                Twiggy Genie
+              </span>
             </button>
 
             <div className="hidden items-center gap-1.5 border-l border-steel pl-3 md:flex">
@@ -229,7 +235,7 @@ export function App() {
             </div>
           </div>
 
-          <nav className="flex shrink-0 items-center gap-1" aria-label="Main navigation">
+          <nav className="flex shrink-0 items-center gap-0.5 sm:gap-1" aria-label="Main navigation">
             {navItems.map((n) => (
               <button
                 key={n.id}
@@ -237,7 +243,7 @@ export function App() {
                 title={n.label}
                 aria-label={n.label}
                 aria-current={view === n.id ? 'page' : undefined}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-semibold tracking-[0.03em] transition sm:px-2.5 ${
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-1.5 py-1.5 text-[11px] font-semibold tracking-[0.03em] transition sm:px-2.5 ${
                   view === n.id
                     ? 'border-molten bg-molten text-canvas'
                     : 'border-transparent text-bone-muted hover:border-steel hover:bg-canvas hover:text-bone'
