@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     debug: bool = False
     log_level: str = "INFO"
     allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    allowed_origin_regex: str = ""
 
     # Database
     database_url: str = "sqlite:///./twiggy_genie.db"

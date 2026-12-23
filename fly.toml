@@ -11,6 +11,7 @@ primary_region = "fra"
   DATA_DIR = "/app/data"
   ENABLE_ORDER_SIMULATOR = "true"
   ORDER_SIMULATOR_STEP_SECONDS = "15"
+  ALLOWED_ORIGIN_REGEX = "^https://twiggy-genie[a-z0-9-]*\\.vercel\\.app$"
   # Set ALLOWED_ORIGINS, DATABASE_URL, and JWT_SECRET_KEY via `fly secrets set`
 
 [http_service]

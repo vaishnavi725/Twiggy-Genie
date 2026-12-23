@@ -1,5 +1,8 @@
 {
   "rewrites": [
+    { "source": "/api/:path*", "destination": "https://twiggy-genie-api-vk.fly.dev/api/:path*" },
+    { "source": "/mcp/:path*", "destination": "https://twiggy-genie-api-vk.fly.dev/mcp/:path*" },
+    { "source": "/health", "destination": "https://twiggy-genie-api-vk.fly.dev/health" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
