@@ -8,6 +8,7 @@ import { AuthPage } from './components/AuthPage'
 import { ChefOrbitHome, type OrbitDishItem } from './components/ChefOrbitHome'
 import { DiscoverPage } from './components/DiscoverPage'
 import { GenieChatPage } from './components/GenieChatPage'
+import { GenieIntro } from './components/GenieIntro'
 import { LanguageSwitcher } from './components/LanguageSwitcher'
 import { OrdersPage } from './components/OrdersPage'
 import { ProfilePage } from './components/ProfilePage'
@@ -200,6 +201,9 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user">
+      {playIntroSequence && (
+        <GenieIntro imageSrc="/images/biryani-1.jpg" onDone={handleSequenceComplete} />
+      )}
       <div className="min-h-screen bg-canvas text-bone">
         {/* Industrial Top Strip: IST Clock, Diet/Allergy Pills & /mcp Status */}
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-steel bg-surface/95 px-2.5 backdrop-blur sm:px-4">
@@ -269,8 +273,8 @@ export function App() {
           {view === 'home' && (
             <ChefOrbitHome
               profile={profile}
-              playIntroSequence={playIntroSequence}
-              onSequenceComplete={handleSequenceComplete}
+              playIntroSequence={false}
+              onSequenceComplete={() => {}}
               onSelectDish={handleSelectOrbitDish}
               onAskGenie={handleSkipHome}
               onSkip={handleSkipHome}
