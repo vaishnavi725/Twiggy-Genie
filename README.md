@@ -2,6 +2,13 @@
 
 Production-style AI food-ordering platform with hard backend safety guardrails, a **hybrid semantic menu RAG retriever**, a **multi-agent LangGraph pipeline** (`Planner` → `Search Agent` → `CartSafetyGate` → `Order Agent`), and a remote **Streamable HTTP MCP server** at `/mcp`.
 
+## Live Deployment URLs
+- **Backend API (Fly.io `fra`):** `https://twiggy-genie-api-vk.fly.dev`
+- **Health Check:** `https://twiggy-genie-api-vk.fly.dev/health`
+- **Remote MCP (Streamable HTTP, Bearer JWT):** `https://twiggy-genie-api-vk.fly.dev/mcp/`
+- **Database:** Supabase PostgreSQL (`eu-west-1`, default-deny RLS enabled on all 18 tables)
+- **Frontend (Vercel):** *Set `VITE_API_BASE_URL=https://twiggy-genie-api-vk.fly.dev` in Vercel project settings; `frontend/vercel.json` proxies `/api/*`, `/mcp/*`, and `/health`.*
+
 ## Key Features & Improvements
 - **Illustrative Licensed Food Photos:** 24 distinct freely licensed Wikimedia Commons photos (`3` per cuisine across 8 cuisines) stored in `frontend/public/images/` and attributed in [ATTRIBUTION.md](frontend/public/images/ATTRIBUTION.md). Marked as **illustrative** because the supplied dataset has no images.
 - **Clean User-Facing UI:** Left-aligned example prompts, internal IDs (`D0001`, `R001`, etc.) hidden from normal user-facing views (still passed strictly internally to MCP tools and duplicate-name handling), and inline **Agent pipeline + MCP tool calls** trace inside chat.
@@ -50,20 +57,28 @@ docker compose up --build
 - Backend API: `http://localhost:8000`
 - Remote MCP: `http://localhost:8000/mcp`
 
-## Evaluation Token Contract & Sample Requests
+## Evaluation Token Contract & Live Sample Requests
 ```bash
-# Exact eval token contract
-curl -X POST http://localhost:8000/api/eval/token \
+# Live eval token contract (Fly.io)
+curl -X POST https://twiggy-genie-api-vk.fly.dev/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{"diet":"veg","allergens":["peanuts"],"city":"Bangalore","budget":500}'
 # -> {"token":"<jwt>"}
 
-# MCP Inspector / Streamable HTTP check
-curl -X POST http://localhost:8000/mcp/ \
+# Local eval token contract
+curl -X POST http://localhost:8000/api/eval/token \
+  -H "Content-Type: application/json" \
+  -d '{"diet":"veg","allergens":["peanuts"],"city":"Bangalore","budget":500}'
+
+# Live MCP Streamable HTTP tools/list check (all 8 tools include typed Pydantic outputSchema)
+curl -X POST https://twiggy-genie-api-vk.fly.dev/mcp/ \
   -H "Authorization: Bearer <jwt>" \
   -H "Accept: application/json, text/event-stream" \
   -H "Content-Type: application/json" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
+
+# Multi-turn evaluation suite (includes "add the first one" & "swap X for less spicy")
+cd backend && python -m app.evaluations.multiturn_eval
 ```
 
 ## Demo Login Accounts (Real `POST /api/auth/login` Flow)
