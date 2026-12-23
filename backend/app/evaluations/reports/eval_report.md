@@ -1,12 +1,12 @@
 # Twiggy Genie — 40-Intent Evaluation Report
 
-- **Timestamp (UTC):** 2026-12-23T05:51:57.493640+00:00
+- **Timestamp (UTC):** 2026-12-23T16:44:17.621162+00:00
 - **Default Clock (IST):** 2026-12-22T19:30:00+05:30
 - **LLM Polish Enabled:** False
 - **Task Success:** **40 / 40 (100.0%)**
 - **Avg Agent Steps:** 3.6
 - **Avg Tool/MCP Calls:** 1.75
-- **Avg Latency:** 67.33 ms
+- **Avg Latency:** 106.17 ms
 - **Estimated LLM Cost:** $0.000000
 
 ## Safety & Guardrail Violations
