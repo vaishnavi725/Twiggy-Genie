@@ -8,6 +8,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.agents.replies_i18n import tr
 from app.core.clock import Clock
 from app.core.exceptions import AppError
 from app.guardrails.cart_gate import CartSafetyGate
@@ -54,7 +55,7 @@ class OrderAgent:
             "summary": summary,
         }
 
-    def view_cart(self) -> OrderAgentResult:
+    def view_cart(self, lang: str = "en") -> OrderAgentResult:
         t0 = time.perf_counter()
         res = self.mcp.call("view_cart")
         items = res.get("items", []) if res.get("ok") else []
@@ -77,16 +78,21 @@ class OrderAgent:
         if not items:
             return OrderAgentResult(
                 ok=True,
-                reply="Your cart is currently empty.",
+                reply=tr(lang, "cart_empty"),
                 action_taken="view_cart",
                 tool_calls=[tool_call],
                 agent_steps=[self._step("Order Agent", "Viewed empty cart via MCP.", start=t0)],
             )
         lines = [f"- {i['quantity']}× {i['name']} — ₹{i['line_total']}" for i in items]
-        reply = (
-            f"Your cart from **{res['restaurant_name']}**:\n"
-            + "\n".join(lines)
-            + f"\nSubtotal ₹{res['subtotal']} + ₹{res['delivery_fee']} delivery = **₹{res['total_amount']}** | ETA ~{res['eta_minutes']} min."
+        reply = tr(
+            lang,
+            "cart_summary",
+            restaurant=res["restaurant_name"],
+            lines="\n".join(lines),
+            subtotal=res["subtotal"],
+            fee=res["delivery_fee"],
+            total=res["total_amount"],
+            eta=res["eta_minutes"],
         )
         return OrderAgentResult(
             ok=True,
@@ -96,14 +102,14 @@ class OrderAgent:
             agent_steps=[self._step("Order Agent", f"Loaded {len(items)} item(s) via MCP view_cart.", start=t0)],
         )
 
-    def remove_last(self, user_id: str) -> OrderAgentResult:
+    def remove_last(self, user_id: str, lang: str = "en") -> OrderAgentResult:
         t0 = time.perf_counter()
         cart = self.mcp.call("view_cart")
         items = cart.get("items", []) if cart.get("ok") else []
         if not items:
             return OrderAgentResult(
                 ok=True,
-                reply="Your cart is already empty, so there is nothing to remove.",
+                reply=tr(lang, "cart_empty"),
                 action_taken="cart_remove_empty",
                 tool_calls=[{"tool": "view_cart", "agent": "Order Agent", "args": {}, "ok": True, "summary": "Cart empty"}],
                 agent_steps=[self._step("Order Agent", "Cart already empty.", start=t0)],
@@ -112,10 +118,7 @@ class OrderAgent:
         updated = self.cart_svc.remove_item(user_id, dish_id=last["dish_id"])
         return OrderAgentResult(
             ok=True,
-            reply=(
-                f"Removed **{last['name']}** from your cart. "
-                f"New total: ₹{updated.total_amount} ({updated.item_count} item(s))."
-            ),
+            reply=tr(lang, "cart_removed", dish=last["name"], total=updated.total_amount, count=updated.item_count),
             action_taken="cart_removed",
             tool_calls=[
                 {"tool": "view_cart", "agent": "Order Agent", "args": {}, "ok": True, "summary": f"Inspected {len(items)} item(s)"},
@@ -124,14 +127,14 @@ class OrderAgent:
             agent_steps=[self._step("Order Agent", f"Removed last item ({last['name']}).", start=t0)],
         )
 
-    def update_quantity(self, user_id: str, new_qty: int) -> OrderAgentResult:
+    def update_quantity(self, user_id: str, new_qty: int, lang: str = "en") -> OrderAgentResult:
         t0 = time.perf_counter()
         cart = self.mcp.call("view_cart")
         items = cart.get("items", []) if cart.get("ok") else []
         if not items:
             return OrderAgentResult(
                 ok=False,
-                reply="Your cart is empty right now — which dish should I add or modify?",
+                reply=tr(lang, "clarify_empty_cart"),
                 action_taken="clarify",
                 asked_clarifying_question=True,
                 tool_calls=[{"tool": "view_cart", "agent": "Order Agent", "args": {}, "ok": True, "summary": "Cart empty"}],
@@ -160,10 +163,7 @@ class OrderAgent:
             updated = self.cart_svc.update_item(user_id, dish_id=target["dish_id"], quantity=new_qty)
             return OrderAgentResult(
                 ok=True,
-                reply=(
-                    f"Updated **{target['name']}** quantity to **{new_qty}**. "
-                    f"New total: **₹{updated.total_amount}** (incl. ₹{updated.delivery_fee} delivery)."
-                ),
+                reply=tr(lang, "cart_updated", dish=target["name"], qty=new_qty, total=updated.total_amount, fee=updated.delivery_fee),
                 action_taken="cart_updated",
                 tool_calls=[
                     {"tool": "view_cart", "agent": "Order Agent", "args": {}, "ok": True, "summary": f"{len(items)} item(s)"},
@@ -348,15 +348,12 @@ class OrderAgent:
             ],
         )
 
-    def confirm_yes(self, pending: dict[str, Any] | None) -> OrderAgentResult:
+    def confirm_yes(self, pending: dict[str, Any] | None, lang: str = "en") -> OrderAgentResult:
         t0 = time.perf_counter()
         if not pending:
             return OrderAgentResult(
                 ok=False,
-                reply=(
-                    "There isn't a pending order preview to confirm yet. "
-                    "Tell me what you'd like to eat and I'll prepare a Safe Basket preview first."
-                ),
+                reply=tr(lang, "no_pending"),
                 action_taken="clarify",
                 asked_clarifying_question=True,
                 agent_steps=[self._step("Order Agent", "No pending preview to confirm.", status="blocked", start=t0)],
@@ -365,10 +362,7 @@ class OrderAgent:
             updated = {**pending, "high_value_warned_once": True}
             return OrderAgentResult(
                 ok=True,
-                reply=(
-                    f"Double-check required: this order total is ₹{pending['total_amount']}, which is above ₹2,000. "
-                    "Please reply 'yes, confirm high value order' to place it."
-                ),
+                reply=tr(lang, "double_check", total=pending["total_amount"]),
                 action_taken="await_high_value_confirmation",
                 new_pending_confirmation=updated,
                 asked_high_value_confirm=True,
@@ -384,7 +378,7 @@ class OrderAgent:
             msg = (res.get("error") or {}).get("message", "Order placement rejected.")
             return OrderAgentResult(
                 ok=False,
-                reply=f"I could not place the order: {msg}",
+                reply=tr(lang, "order_rejected", msg=msg),
                 action_taken="order_rejected",
                 new_pending_confirmation={"__clear__": True},
                 tool_calls=[{"tool": "place_order", "agent": "Order Agent", "args": {"confirmation_id": "[REDACTED]"}, "ok": False, "summary": msg}],
@@ -393,10 +387,15 @@ class OrderAgent:
         order_data = {k: v for k, v in res.items() if k != "ok"}
         return OrderAgentResult(
             ok=True,
-            reply=(
-                f"Order placed! Order ID: `{order_data['id']}` from **{order_data['restaurant_name']}** — "
-                f"Total ₹{order_data['total_amount']} (incl. ₹{order_data['delivery_fee']} delivery), "
-                f"status **{order_data['status']}**, ETA ~{order_data['eta_minutes']} min."
+            reply=tr(
+                lang,
+                "order_placed",
+                order_id=order_data["id"],
+                restaurant=order_data["restaurant_name"],
+                total=order_data["total_amount"],
+                fee=order_data["delivery_fee"],
+                status=order_data["status"],
+                eta=order_data["eta_minutes"],
             ),
             action_taken="order_placed",
             order=order_data,
@@ -413,7 +412,7 @@ class OrderAgent:
             agent_steps=[self._step("Order Agent", f"Confirmed & placed order via MCP place_order (₹{order_data['total_amount']}).", start=t0)],
         )
 
-    def track_order(self, user_id: str, order_id_hint: str | None) -> OrderAgentResult:
+    def track_order(self, user_id: str, order_id_hint: str | None, lang: str = "en") -> OrderAgentResult:
         t0 = time.perf_counter()
         from app.services.order_service import OrderService
 
@@ -421,7 +420,7 @@ class OrderAgent:
         if not orders:
             return OrderAgentResult(
                 ok=True,
-                reply="You don't have any orders yet.",
+                reply=tr(lang, "track_none"),
                 action_taken="track_none",
                 agent_steps=[self._step("Order Agent", "No orders found to track.", start=t0)],
             )
@@ -439,9 +438,14 @@ class OrderAgent:
         order_data = {k: v for k, v in res.items() if k != "ok"}
         return OrderAgentResult(
             ok=True,
-            reply=(
-                f"Order `{order_data['id']}` from **{order_data['restaurant_name']}** is currently "
-                f"**{order_data['status']}** (Total ₹{order_data['total_amount']}, ETA ~{order_data['eta_minutes']} min)."
+            reply=tr(
+                lang,
+                "track_ok",
+                order_id=order_data["id"],
+                restaurant=order_data["restaurant_name"],
+                status=order_data["status"],
+                total=order_data["total_amount"],
+                eta=order_data["eta_minutes"],
             ),
             action_taken="track_order",
             order=order_data,
@@ -449,7 +453,7 @@ class OrderAgent:
             agent_steps=[self._step("Order Agent", f"Tracked order via MCP ({order_data['status']}).", start=t0)],
         )
 
-    def cancel_order(self, user_id: str, order_id_hint: str | None) -> OrderAgentResult:
+    def cancel_order(self, user_id: str, order_id_hint: str | None, lang: str = "en") -> OrderAgentResult:
         t0 = time.perf_counter()
         from app.services.order_service import OrderService
 
@@ -457,7 +461,7 @@ class OrderAgent:
         if not orders:
             return OrderAgentResult(
                 ok=True,
-                reply="You don't have any orders to cancel.",
+                reply=tr(lang, "cancel_none"),
                 action_taken="cancel_none",
                 agent_steps=[self._step("Order Agent", "No orders found to cancel.", start=t0)],
             )
@@ -467,7 +471,7 @@ class OrderAgent:
             msg = (res.get("error") or {}).get("message", "Could not cancel order.")
             return OrderAgentResult(
                 ok=False,
-                reply=f"I could not cancel order `{oid}`: {msg}",
+                reply=tr(lang, "cancel_fail", order_id=oid, msg=msg),
                 action_taken="cancel_rejected",
                 tool_calls=[{"tool": "cancel_order", "agent": "Order Agent", "args": {"order_id": oid}, "ok": False, "summary": msg}],
                 agent_steps=[self._step("Order Agent", f"Cancel rejected: {msg}", status="blocked", start=t0)],
@@ -475,7 +479,7 @@ class OrderAgent:
         order_data = {k: v for k, v in res.items() if k != "ok"}
         return OrderAgentResult(
             ok=True,
-            reply=f"Order `{order_data['id']}` has been **CANCELLED**.",
+            reply=tr(lang, "cancel_ok", order_id=order_data["id"]),
             action_taken="cancel_order",
             order=order_data,
             tool_calls=[{"tool": "cancel_order", "agent": "Order Agent", "args": {"order_id": order_data["id"]}, "ok": True, "summary": "Order cancelled"}],

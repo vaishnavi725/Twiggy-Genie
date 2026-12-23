@@ -21,6 +21,7 @@ router = APIRouter(prefix="/api/chat", tags=["chat"])
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     conversation_id: str | None = None
+    language: str | None = Field(default=None, max_length=10)
 
 
 class ConversationOut(BaseModel):
@@ -93,9 +94,11 @@ def chat_turn(
         user_id=current_user.id,
         message=payload.message,
         conversation_id=payload.conversation_id,
+        language=payload.language,
     )
     return {
         "conversation_id": result.conversation_id,
+        "language": result.language,
         "reply": result.reply,
         "action_taken": result.action_taken,
         "constraints": result.constraints,
@@ -135,12 +138,14 @@ def chat_stream(
             message=payload.message,
             conversation_id=payload.conversation_id,
             emitter=on_event,
+            language=payload.language,
         )
         for chunk in emitted:
             yield chunk
 
         final_payload = {
             "conversation_id": result.conversation_id,
+            "language": result.language,
             "reply": result.reply,
             "action_taken": result.action_taken,
             "constraints": result.constraints,

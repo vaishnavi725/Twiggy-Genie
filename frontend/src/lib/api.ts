@@ -133,8 +133,10 @@ export const api = {
     message: string,
     conversationId: string | null,
     onEvent: (ev: StreamEvent) => void,
+    language?: string,
   ): Promise<{
     conversation_id: string
+    language?: string
     reply: string
     agent_steps?: AgentStep[]
     tool_trace: ToolTraceStep[]
@@ -150,7 +152,7 @@ export const api = {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify({ message, conversation_id: conversationId }),
+      body: JSON.stringify({ message, conversation_id: conversationId, language: language || null }),
     })
     if (!resp.ok || !resp.body) {
       throw await parseErrorResponse(resp, 'Chat stream failed')

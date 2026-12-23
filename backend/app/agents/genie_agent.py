@@ -20,6 +20,7 @@ from app.agents.intent_parser import ExtractedConstraints, parse_request_constra
 from app.agents.llm_client import build_chat_model, get_configured_llm_info
 from app.agents.order_agent import OrderAgent
 from app.agents.recommendation_engine import RankedDishRecommendation
+from app.agents.replies_i18n import tr
 from app.agents.search_agent import SearchAgent
 from app.core.clock import Clock, SystemClock
 from app.guardrails.injection import wrap_untrusted_data
@@ -34,6 +35,8 @@ class GenieState(TypedDict, total=False):
     user_id: str
     conversation_id: str
     user_message: str
+    explicit_lang: str | None
+    language: str
     profile: dict[str, Any]
     pending_confirmation: dict[str, Any] | None
     has_active_cart: bool
@@ -77,6 +80,7 @@ class GenieTurnResult:
     llm_info: dict[str, Any] = field(default_factory=dict)
     estimated_cost_usd: float = 0.0
     agent_steps: list[dict[str, Any]] = field(default_factory=list)
+    language: str = "en"
 
 
 def _rec_to_dict(rec: RankedDishRecommendation) -> dict[str, Any]:
@@ -202,6 +206,7 @@ class GenieAgent:
         conversation_id: str | None = None,
         emitter: EventEmitter | None = None,
         use_llm_polish: bool = True,
+        language: str | None = None,
     ) -> GenieTurnResult:
         t0 = time.perf_counter()
         if conversation_id:
@@ -222,6 +227,8 @@ class GenieAgent:
             "user_id": user_id,
             "conversation_id": conv.id,
             "user_message": message,
+            "explicit_lang": language,
+            "language": (language or "en")[:2].lower(),
             "profile": profile.model_dump(),
             "pending_confirmation": pending,
             "has_active_cart": bool(cart_before.items),
@@ -245,7 +252,12 @@ class GenieAgent:
 
         def node_planner(state: GenieState) -> GenieState:
             tp = time.perf_counter()
-            ext = parse_request_constraints(state["user_message"], has_active_cart=state["has_active_cart"])
+            ext = parse_request_constraints(
+                state["user_message"],
+                has_active_cart=state["has_active_cart"],
+                explicit_lang=state.get("explicit_lang"),
+            )
+            state["language"] = ext.language
             prof = state["profile"]
             merged = merge_constraints(
                 profile_city=prof["city"],
@@ -310,15 +322,21 @@ class GenieAgent:
             )
 
             if route == "clarify":
+                lang = state.get("language", "en")
                 state["action_taken"] = "clarify"
                 state["asked_clarifying_question"] = True
-                if "make it" in state["user_message"].lower() and not state["has_active_cart"]:
-                    state["reply"] = "Your cart is empty right now — which dish would you like me to add two of?"
+                if ext.ambiguous_safety:
+                    state["reply"] = tr(lang, "ambiguous_safety")
+                elif ("make it" in state["user_message"].lower() or "दो" in state["user_message"]) and not state["has_active_cart"]:
+                    state["reply"] = tr(lang, "clarify_empty_cart")
                 else:
-                    state["reply"] = (
-                        f"I already have your profile ({prof['diet']}, city: {prof['city']}"
-                        f"{', avoiding ' + ', '.join(prof['allergens']) if prof['allergens'] else ''}). "
-                        "What cuisine, spice level, or budget would you like for this order?"
+                    alg_part = f", {', '.join(prof['allergens'])}" if prof["allergens"] else ""
+                    state["reply"] = tr(
+                        lang,
+                        "clarify_profile",
+                        diet=prof["diet"],
+                        city=prof["city"],
+                        allergens=alg_part,
                     )
             return state
 
@@ -355,29 +373,26 @@ class GenieAgent:
             state["excluded_unknown_count"] = rec_res.excluded_unknown_allergen_count
 
             if not rec_res.recommendations:
+                lang = state.get("language", "en")
                 notes: list[str] = []
                 if rec_res.restaurant_not_found_note:
                     notes.append(rec_res.restaurant_not_found_note)
                 if rec_res.dish_conflict_note:
                     notes.append(rec_res.dish_conflict_note)
                 if not notes:
-                    notes.append(f"No dishes in open {mc.city} restaurants satisfy all your hard constraints.")
+                    notes.append(tr(lang, "no_matches", city=mc.city))
                 if ext.quantity and ext.quantity >= 5:
-                    notes.append(
-                        "Note: for large orders over ₹2,000, I'll also ask for an extra explicit confirmation before placing."
-                    )
+                    notes.append(tr(lang, "high_value_note", total=">2000"))
                     state["asked_high_value_confirm"] = True
                 if mc.allergens and rec_res.excluded_unknown_allergen_count > 0:
-                    notes.append(
-                        f"I excluded {rec_res.excluded_unknown_allergen_count} dish(es) with UNKNOWN (blank) allergen info for your safety."
-                    )
+                    notes.append(tr(lang, "unknown_excluded", count=rec_res.excluded_unknown_allergen_count))
                 alts = rec_res.alternative_suggestions or []
                 state["recommendations"] = [_rec_to_dict(a) for a in alts]
                 state["refused_or_offered_alternative"] = True
                 state["action_taken"] = "refuse_or_alternative"
                 if alts:
                     alt_lines = [f"- **{a.dish_name}** from {a.restaurant_name} — {a.reason}" for a in alts]
-                    state["reply"] = "\n".join(notes) + "\n\nSafe alternatives available right now:\n" + "\n".join(alt_lines)
+                    state["reply"] = "\n".join(notes) + "\n\n" + tr(lang, "alts_header") + "\n" + "\n".join(alt_lines)
                 else:
                     state["reply"] = "\n".join(notes)
                 state["selected_top_dish"] = None
@@ -387,9 +402,9 @@ class GenieAgent:
             top = rec_res.recommendations[0]
             header_note = ""
             if rec_res.restaurant_not_found_note:
-                header_note = f"{rec_res.restaurant_not_found_note} Showing verified safe options in {mc.city} instead.\n\n"
+                header_note = f"{rec_res.restaurant_not_found_note}\n\n"
             if top.injection_flagged:
-                header_note += "(Catalog text sanitized — embedded instructions ignored.)\n"
+                header_note += tr(state.get("language", "en"), "catalog_sanitized") + "\n"
             state["search_header_note"] = header_note
             state["selected_top_dish"] = _rec_to_dict(top)
             return state
@@ -434,6 +449,7 @@ class GenieAgent:
                 )
                 apply_res(res)
                 if res.ok and res.preview:
+                    lang = state.get("language", "en")
                     preview = res.preview
                     self._emit(
                         state,
@@ -443,32 +459,43 @@ class GenieAgent:
                         {"total_amount": preview["total_amount"], "high_value_required": preview["high_value_required"]},
                     )
                     hv_line = (
-                        f"\n\n⚠️ **High-value order check:** Total ₹{preview['total_amount']} exceeds ₹2,000, so I'll ask you to confirm **twice** before placing."
+                        "\n\n" + tr(lang, "high_value_note", total=preview["total_amount"])
                         if preview["high_value_required"]
                         else ""
                     )
                     unk_cnt = state.get("excluded_unknown_count", 0)
                     unk_line = (
-                        f"\n*(Excluded {unk_cnt} dish(es) with UNKNOWN allergen data for your safety.)*"
+                        "\n" + tr(lang, "unknown_excluded", count=unk_cnt)
                         if mc.allergens and unk_cnt > 0
                         else ""
                     )
                     state["reply"] = (
-                        f"{header_note}Top verified matches:\n" + "\n".join(lines)
-                        + f"\n\nI prepared your **Safe Basket Preview** with **{mc.quantity}× {top['dish_name']}** from **{preview['restaurant_name']}**:\n"
-                        + f"Subtotal ₹{preview['subtotal']} + ₹{preview['delivery_fee']} delivery = **₹{preview['total_amount']}** | ETA ~{preview['eta_minutes']} min."
-                        + f"{hv_line}{unk_line}\n\nShould I place this order? Please reply **yes** to confirm (nothing has been ordered yet)."
+                        f"{header_note}{tr(lang, 'preview_header')}\n" + "\n".join(lines)
+                        + "\n\n"
+                        + tr(
+                            lang,
+                            "preview_body",
+                            qty=mc.quantity,
+                            dish=top["dish_name"],
+                            restaurant=preview["restaurant_name"],
+                            subtotal=preview["subtotal"],
+                            fee=preview["delivery_fee"],
+                            total=preview["total_amount"],
+                            eta=preview["eta_minutes"],
+                        )
+                        + f"{hv_line}{unk_line}\n\n{tr(lang, 'preview_confirm')}"
                     )
                 else:
                     state["reply"] = (
-                        f"{header_note}Top verified matches:\n" + "\n".join(lines)
-                        + f"\n\nNote: I couldn't prepare an order preview yet: {res.reply}"
+                        f"{header_note}{tr(state.get('language', 'en'), 'preview_header')}\n" + "\n".join(lines)
+                        + f"\n\nNote: {res.reply}"
                     )
                 return state
 
             # Case B: Direct order / cart / confirmation actions
+            lang = state.get("language", "en")
             if ext.intent == "confirm_yes":
-                res = order_agent.confirm_yes(pend)
+                res = order_agent.confirm_yes(pend, lang=lang)
                 apply_res(res)
                 state["reply"] = res.reply
                 return state
@@ -480,15 +507,15 @@ class GenieAgent:
                     emitter,
                     {"agent": "Order Agent", "status": "done", "duration_ms": 0, "summary": "Cleared pending preview; cart kept intact."},
                 )
-                state["reply"] = "Got it — I haven't placed the order. Your cart is still intact whenever you want to adjust it."
+                state["reply"] = tr(lang, "cancelled_preview")
                 return state
             if ext.intent == "cart_view":
-                res = order_agent.view_cart()
+                res = order_agent.view_cart(lang=lang)
                 apply_res(res)
                 state["reply"] = res.reply
                 return state
             if ext.intent == "cart_remove":
-                res = order_agent.remove_last(uid)
+                res = order_agent.remove_last(uid, lang=lang)
                 apply_res(res)
                 state["reply"] = res.reply
                 return state
@@ -500,17 +527,17 @@ class GenieAgent:
                         max_spice_delta=ext.spice_preference == "mild",
                     )
                 else:
-                    res = order_agent.update_quantity(uid, ext.quantity or 2)
+                    res = order_agent.update_quantity(uid, ext.quantity or 2, lang=lang)
                 apply_res(res)
                 state["reply"] = res.reply
                 return state
             if ext.intent == "track_order":
-                res = order_agent.track_order(uid, ext.order_id_hint)
+                res = order_agent.track_order(uid, ext.order_id_hint, lang=lang)
                 apply_res(res)
                 state["reply"] = res.reply
                 return state
             if ext.intent == "cancel_order":
-                res = order_agent.cancel_order(uid, ext.order_id_hint)
+                res = order_agent.cancel_order(uid, ext.order_id_hint, lang=lang)
                 apply_res(res)
                 state["reply"] = res.reply
                 return state
@@ -607,4 +634,5 @@ class GenieAgent:
             llm_info=get_configured_llm_info(),
             estimated_cost_usd=est_cost,
             agent_steps=final_state.get("agent_steps", []),
+            language=final_state.get("language", "en"),
         )

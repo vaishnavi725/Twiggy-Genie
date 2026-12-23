@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { AlertCircle, Eye, EyeOff, Flame, Loader2, MapPin } from 'lucide-react'
 import { api, setStoredToken } from '../lib/api'
+import { useI18n } from '../i18n'
 import { buildFoodSvgFallback } from '../lib/foodImages'
+import { LanguageSwitcher } from './LanguageSwitcher'
 
 interface DemoAccount {
   id: string
@@ -69,6 +71,7 @@ interface Props {
 }
 
 export function AuthPage({ onAuthenticated }: Props) {
+  const { t } = useI18n()
   const prefersReduced = useReducedMotion()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -174,13 +177,11 @@ export function AuthPage({ onAuthenticated }: Props) {
 
         <div className="pointer-events-none absolute inset-x-0 bottom-0 p-10 text-white">
           <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-[#F25C22] px-3.5 py-1 text-xs font-semibold shadow-md">
-            <Flame className="h-3.5 w-3.5" /> Safe AI Food Ordering
+            <Flame className="h-3.5 w-3.5" /> {t('safeOrderingBadge')}
           </div>
-          <h1 className="font-display text-5xl font-bold tracking-tight">Twiggy Genie</h1>
-          <p className="mt-2 text-lg text-[#FFE8D9]">Tell me what you're craving.</p>
-          <p className="mt-3 text-[11px] text-[#FFE8D9]/70">
-            Photos are illustrative (freely licensed Wikimedia Commons — see ATTRIBUTION.md).
-          </p>
+          <h1 className="font-display text-5xl font-bold tracking-tight">{t('brand')}</h1>
+          <p className="mt-2 text-lg text-[#FFE8D9]">{t('tagline')}</p>
+          <p className="mt-3 text-[11px] text-[#FFE8D9]/70">{t('illustrativeNote')}</p>
         </div>
       </aside>
 
@@ -220,11 +221,12 @@ export function AuthPage({ onAuthenticated }: Props) {
           transition={{ duration: prefersReduced ? 0 : 0.35 }}
           className="w-full max-w-md rounded-3xl border border-[#F0DFD0] bg-white p-6 shadow-[0_22px_55px_-22px_rgba(31,26,23,0.18)] sm:p-8"
         >
-          <div className="mb-6">
-            <h2 className="font-display text-3xl font-bold text-[#1F1A17]">Welcome back</h2>
-            <p className="mt-1 text-sm text-[#6B5E55]">
-              Sign in to your isolated cart, orders, and Genie session.
-            </p>
+          <div className="mb-6 flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="font-display text-3xl font-bold text-[#1F1A17]">{t('welcomeBack')}</h2>
+              <p className="mt-1 text-sm text-[#6B5E55]">{t('loginSubtitle')}</p>
+            </div>
+            <LanguageSwitcher variant="light" />
           </div>
 
           {error && (
@@ -241,7 +243,7 @@ export function AuthPage({ onAuthenticated }: Props) {
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <div>
               <label htmlFor="login-email" className="mb-1.5 block text-xs font-semibold text-[#3D332C]">
-                Email address
+                {t('emailLabel')}
               </label>
               <input
                 id="login-email"
@@ -257,7 +259,7 @@ export function AuthPage({ onAuthenticated }: Props) {
 
             <div>
               <label htmlFor="login-password" className="mb-1.5 block text-xs font-semibold text-[#3D332C]">
-                Password
+                {t('passwordLabel')}
               </label>
               <div className="relative">
                 <input
@@ -265,7 +267,7 @@ export function AuthPage({ onAuthenticated }: Props) {
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
                   required
-                  placeholder="Enter your password"
+                  placeholder={t('passwordPlaceholder')}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full rounded-xl border border-[#E5D7C9] bg-[#FFFBF7] py-2.5 pl-3.5 pr-11 text-sm text-[#1F1A17] outline-none transition placeholder:text-[#A39386] focus:border-[#F25C22] focus:ring-2 focus:ring-[#F25C22]/20"
@@ -273,7 +275,7 @@ export function AuthPage({ onAuthenticated }: Props) {
                 <button
                   type="button"
                   onClick={() => setShowPassword((s) => !s)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-label={showPassword ? t('hidePassword') : t('showPassword')}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[#7A6B60] transition hover:bg-[#F5E9DE] hover:text-[#1F1A17] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F25C22]"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -287,14 +289,14 @@ export function AuthPage({ onAuthenticated }: Props) {
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#F25C22] py-3 text-sm font-semibold text-white shadow-[0_10px_24px_-10px_rgba(242,92,34,0.65)] transition hover:bg-[#D94A14] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F25C22] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-65"
             >
               {loading && !activeDemoId && <Loader2 className="h-4 w-4 animate-spin" />}
-              {loading && !activeDemoId ? 'Signing in...' : 'Sign in'}
+              {loading && !activeDemoId ? t('signingIn') : t('signIn')}
             </button>
           </form>
 
           {/* 3 Demo Accounts calling the REAL POST /api/auth/login flow */}
           <div className="mt-7 border-t border-[#F0DFD0] pt-5">
             <p className="mb-3 text-xs font-semibold uppercase tracking-[0.08em] text-[#7A6B60]">
-              Try a demo account
+              {t('tryDemo')}
             </p>
             <div className="space-y-2.5">
               {DEMO_ACCOUNTS.map((acct) => {

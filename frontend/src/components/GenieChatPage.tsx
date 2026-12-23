@@ -15,6 +15,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { api } from '../lib/api'
+import { useI18n } from '../i18n'
 import { buildFoodSvgFallback, getCuisineImage, getDishImage } from '../lib/foodImages'
 import { getSnapshotDiff } from '../lib/ledger'
 import { SafeBasketProof } from './SafeBasketProof'
@@ -51,13 +52,6 @@ function writeStoredConvId(userId: string, convId: string | null): void {
   }
 }
 
-const EXAMPLES = [
-  'order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian',
-  'get me a light jain lunch',
-  'chinese food, I am allergic to soy',
-  'show my cart',
-]
-
 interface Props {
   profile: Profile
   cart: CartSummary | null
@@ -75,6 +69,7 @@ export function GenieChatPage({
   initialDraft,
   onDraftConsumed,
 }: Props) {
+  const { locale, t } = useI18n()
   const [conversations, setConversations] = useState<ConversationSummary[]>([])
   const [activeConvId, setActiveConvId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -173,7 +168,7 @@ export function GenieChatPage({
       const res = await api.streamChat(msg, activeConvId, (ev) => {
         collected.push(ev)
         setStreamingEvents([...collected])
-      })
+      }, locale)
       setActiveConvId(res.conversation_id)
       writeStoredConvId(profile.user_id, res.conversation_id)
       if (res.cart) onCartUpdated(res.cart)
@@ -233,9 +228,9 @@ export function GenieChatPage({
             setMessages([])
             setActivePreview(null)
           }}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-molten py-2.5 text-[11px] font-bold uppercase tracking-[0.08em] text-canvas hover:bg-molten-dark"
+          className="flex w-full items-center justify-center gap-2 rounded-lg bg-molten py-2.5 text-[11px] font-bold uppercase tracking-[0.06em] text-canvas hover:bg-molten-dark"
         >
-          <MessageSquarePlus className="h-3.5 w-3.5" /> New Genie chat
+          <MessageSquarePlus className="h-3.5 w-3.5" /> {t('newChat')}
         </button>
 
         {/* Quick Kitchen Feed with dark-studio thumbnails */}
@@ -326,21 +321,19 @@ export function GenieChatPage({
             <div className="mx-auto max-w-lg py-10 text-left">
               <div className="industrial-stamp mb-2 inline-flex items-center gap-1.5 rounded-full border border-emeraldv/45 bg-emeraldv-soft px-3 py-0.5 text-[10px] font-semibold text-emeraldv">
                 <span className="h-1.5 w-1.5 rounded-full bg-emeraldv pulse-open" />
-                Constraint Engine Online
+                {t('engineOnline')}
               </div>
-              <h2 className="font-display text-4xl font-bold text-bone">What are you craving?</h2>
-              <p className="mt-2 text-xs leading-relaxed text-bone-muted">
-                Every request passes hard backend checks for diet, allergens (<span className="tabular-mono text-hazard">UNKNOWN</span> excluded), budget, and IST open hours before previewing an order.
-              </p>
+              <h2 className="font-display text-4xl font-bold text-bone">{t('whatCraving')}</h2>
+              <p className="mt-2 text-xs leading-relaxed text-bone-muted">{t('chatIntro')}</p>
               <div className="mt-6 grid gap-2 text-left">
-                {EXAMPLES.map((ex, i) => (
+                {[t('example1'), t('example2'), t('example3'), t('example4')].map((ex, i) => (
                   <button
-                    key={ex}
+                    key={i}
                     onClick={() => sendMessage(ex)}
                     className="flex w-full items-start gap-2.5 rounded-xl border border-steel bg-surface px-3.5 py-2.5 text-left text-xs font-medium text-bone transition hover:border-molten/70"
                   >
                     <span className="tabular-mono shrink-0 text-[10px] font-bold text-molten">0{i + 1}</span>
-                    <span className="text-left">“{ex}”</span>
+                    <span className="text-left break-words">“{ex}”</span>
                   </button>
                 ))}
               </div>
@@ -382,7 +375,7 @@ export function GenieChatPage({
                         className="mt-3 rounded-lg border border-steel bg-canvas/85 p-2.5 text-[11px] text-bone-muted"
                       >
                         <summary className="tabular-mono flex cursor-pointer items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-bone">
-                          <ChevronDown className="h-3.5 w-3.5 text-molten" /> Real tool trace ({m.agent_steps?.length || 0} agent step{(m.agent_steps?.length || 0) === 1 ? '' : 's'} · {m.tool_trace?.length || 0} tool call{(m.tool_trace?.length || 0) === 1 ? '' : 's'})
+                          <ChevronDown className="h-3.5 w-3.5 text-molten" /> {t('toolTraceTitle')} ({m.agent_steps?.length || 0} · {m.tool_trace?.length || 0})
                         </summary>
 
                         {m.agent_steps && m.agent_steps.length > 0 && (
@@ -511,7 +504,7 @@ export function GenieChatPage({
                 setInput(e.target.value)
                 if (error && e.target.value.length <= MAX_CHAT_LENGTH) setError('')
               }}
-              placeholder="Ask Genie: e.g. spicy veg under ₹300, no peanuts..."
+              placeholder={t('chatPlaceholder')}
               aria-label="Message Genie"
               className="flex-1 bg-transparent py-2 text-sm text-bone outline-none placeholder:text-bone-dim"
             />
@@ -539,14 +532,14 @@ export function GenieChatPage({
       <aside className="border-t border-steel bg-surface p-4 lg:col-span-3 lg:border-l lg:border-t-0">
         <div className="mb-3 flex items-center justify-between border-b border-steel pb-2">
           <div className="flex items-center gap-1.5 font-display text-lg font-bold text-bone">
-            <Receipt className="h-4 w-4 text-molten" /> Live Cart
+            <Receipt className="h-4 w-4 text-molten" /> {t('liveCart')}
           </div>
           {cart && cart.items.length > 0 && (
             <button
               onClick={async () => onCartUpdated(await api.clearCart())}
               className="tabular-mono inline-flex items-center gap-1 text-[10px] uppercase text-bone-dim hover:text-crimsonv"
             >
-              <Trash2 className="h-3 w-3" /> Clear
+              <Trash2 className="h-3 w-3" /> {t('clearCart')}
             </button>
           )}
         </div>

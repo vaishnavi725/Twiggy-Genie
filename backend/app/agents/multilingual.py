@@ -1,0 +1,180 @@
+"""Multilingual language detection, constraint normalization, and ambiguity guard.
+
+Supported rollout languages are added incrementally; only verified languages
+are exposed in the UI switcher. Maps native scripts AND Romanized mixed text
+(e.g. Hinglish) into the exact same structured constraints used by backend guardrails.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+SUPPORTED_LANGUAGES: tuple[str, ...] = ("en", "hi", "kn", "ta", "te", "mr")
+
+# Language-specific keyword tables for native scripts + Romanized mixed text.
+_LANG_RULES: dict[str, dict[str, object]] = {
+    "hi": {
+        "script": re.compile(r"[\u0900-\u097F]"),
+        "roman_markers": re.compile(
+            r"\b(mujhe|chahiye|dikhao|radd|rupay|rupaye|rupaiye|ke andar|ke neeche|"
+            r"se kam|moongfali|moongphali|mungfali|shakahari|shakahaari|teekha|tikha|"
+            r"haan|nahi|nahin|karo|kardo|kar do|mera|meri|khana|khaana|bina|wala|wali|"
+            r"vrat|upvas|masaledar|halka|doodh|dudh|gehu|anda|jhinga|kaju|badam)\b",
+            re.I,
+        ),
+        "diet": [
+            (re.compile(r"जैन|\bjain\b", re.I), "jain"),
+            (re.compile(r"मांसाहारी|नॉन[\s-]?वेज|\bnon[\s-]?veg\b|\bmansahari\b", re.I), "nonveg"),
+            (re.compile(r"एग्गेटेरियन|अंडाहारी|\beggetarian\b|\bandahari\b", re.I), "eggetarian"),
+            (re.compile(r"शाकाहारी|शुद्ध\s*शाकाहारी|वेज|\bshakahari\b|\bshakahaari\b|\bveg\b|\bvegetarian\b", re.I), "veg"),
+        ],
+        "allergens": [
+            (re.compile(r"मूंगफली|मुंगफली|\bmoongfali\b|\bmoongphali\b|\bmungfali\b|\bpeanuts?\b", re.I), "peanut"),
+            (re.compile(r"दूध|डेयरी|पनीर\s*एलर्जी|\bdoodh\b|\bdudh\b|\bdairy\b|\bmilk\b", re.I), "dairy"),
+            (re.compile(r"गेहूं|गेहूँ|ग्लूटेन|\bgehu\b|\bgehun\b|\bgluten\b|\bwheat\b", re.I), "gluten"),
+            (re.compile(r"सोया|\bsoya?\b", re.I), "soy"),
+            (re.compile(r"अंडा|अंडे|\banda\b|\bande\b|\beggs?\b", re.I), "egg"),
+            (re.compile(r"झींगा|शेलफ़िश|\bjhinga\b|\bshellfish\b|\bprawns?\b", re.I), "shellfish"),
+            (re.compile(r"बादाम|काजू|अखरोट|मेवे|\bbadam\b|\bkaju\b|\bakhrot\b|\bnuts?\b|\btree\s*nuts?\b", re.I), "tree_nut"),
+        ],
+        "negation": re.compile(r"नहीं|ना|बिना|मत|छोड़कर|रहित|एलर्जी|\b(nahi|nahin|na|bina|mat|allergy|allergic|no|without|free|avoid)\b", re.I),
+        "budget": re.compile(r"(?:₹|rs\.?|inr|रुपये|रुपए|rupaye?|rupaiye|rupees?)?\s*(\d{2,6})\s*(?:₹|rs\.?|inr|रुपये|रुपए|rupaye?|rupaiye|rupees?)?\s*(?:के\s*अंदर|के\s*नीचे|से\s*कम|तक|में|ke\s+andar|ke\s+neeche|se\s+kam|tak|under|below|max)?", re.I),
+        "budget_ctx": re.compile(r"₹|rs\.?|inr|रुपये|रुपए|rupaye?|rupaiye|rupees?|के\s*अंदर|बजट|ke\s+andar|budget|under|below|max", re.I),
+        "eta": re.compile(r"(\d{1,3})\s*(?:मिनट|मिनिट|min|mins|minutes?)(?:[\s,!?.।]|$)", re.I),
+        "spicy": re.compile(r"तीखा|मसालेदार|चटपटा|तेज़|\bteekha\b|\btikha\b|\bmasaledar\b|\bspicy\b|\bhot\b", re.I),
+        "mild": re.compile(r"कम\s*तीखा|हल्का|सादा|बिना\s*मिर्च|\bkam\s+teekha\b|\bhalka\b|\bmild\b|\blight\b", re.I),
+        "confirm_yes": re.compile(r"^(हाँ|हां|जी\s*हाँ|ठीक\s*है|पक्का|ऑर्डर\s*करें|ऑर्डर\s*कर\s*दो|haan|ha|han|ji\s+haan|theek\s+hai|pakka|order\s+(?:confirm\s+)?kar(?:o|do))(?:[\s,!?.।]|$)", re.I),
+        "confirm_no": re.compile(r"^(नहीं|मत\s*करो|अभी\s*नहीं|रुको|nahi|nahin|mat\s+karo|abhi\s+nahi|ruko)(?:[\s,!?.।]|$)", re.I),
+        "cart_view": re.compile(r"कार्ट\s*(दिखाओ|दिखाइए|देखना|चेक)|\bcart\s+(dikhao|dikhaiye|dekho|check)\b", re.I),
+        "cart_remove": re.compile(r"(आखिरी|लास्ट)\s*(आइटम|डिश)?\s*(हटाओ|हटा\s*दो|निकालो)|\b(aakhiri|last)\s*(item)?\s*(hatao|hata\s+do|nikalo)\b", re.I),
+        "cancel_order": re.compile(r"ऑर्डर\s*रद्द|रद्द\s*कर(ो|ें|दो)|\b(order\s+)?radd\s*(karo|kar\s+do|kardo)?\b|\bcancel\s*(karo|kar\s+do|order)?\b", re.I),
+        "track_order": re.compile(r"ऑर्डर\s*(ट्रैक|कहाँ|स्थिति)|\border\s*(track|kahan|kaha|status)\b", re.I),
+        "ambiguous_diet": re.compile(r"व्रत|उपवास|सात्विक|फलाहारी|\b(vrat|upvas|upvaas|satvik|sattvik|falahari)\b", re.I),
+        "allergy_word": re.compile(r"एलर्जी|allergy|allergic", re.I),
+    },
+}
+
+
+@dataclass
+class MultilingualSignals:
+    language: str = "en"
+    diet: str | None = None
+    allergens: list[str] = field(default_factory=list)
+    max_budget: int | None = None
+    max_delivery_minutes: int | None = None
+    spice_preference: str | None = None
+    intent_override: str | None = None
+    ambiguous_safety: bool = False
+    ambiguous_reason: str | None = None
+
+
+def detect_language(text: str, explicit_lang: str | None = None) -> str:
+    """Detect user language from native script, Romanized markers, or UI selection."""
+    cleaned = (text or "").strip()
+    # Native script takes priority over UI default (so typing Hindi in English UI works seamlessly)
+    if re.search(r"[\u0C80-\u0CFF]", cleaned):
+        return "kn"
+    if re.search(r"[\u0B80-\u0BFF]", cleaned):
+        return "ta"
+    if re.search(r"[\u0C00-\u0C7F]", cleaned):
+        return "te"
+    if re.search(r"[\u0900-\u097F]", cleaned):
+        # Distinguish Marathi vs Hindi later when Marathi is enabled
+        if re.search(r"मला|आहे|नाही|शेंगदाणे|रुपये|करा|नको|मिनिटे|ऑर्डर\s*रद्द", cleaned):
+            return "mr" if "mr" in _LANG_RULES else "hi"
+        return "hi"
+
+    # Romanized mixed-language markers (check active tables)
+    for code, rules in _LANG_RULES.items():
+        pat = rules.get("roman_markers")
+        if isinstance(pat, re.Pattern) and pat.search(cleaned):
+            return code
+
+    if explicit_lang and explicit_lang.lower()[:2] in SUPPORTED_LANGUAGES:
+        return explicit_lang.lower()[:2]
+    return "en"
+
+
+def extract_multilingual_signals(text: str, explicit_lang: str | None = None) -> MultilingualSignals:
+    """Extract language-invariant hard/soft signals and flag ambiguous diet/allergy requests."""
+    cleaned = " ".join((text or "").strip().split())
+    lang = detect_language(cleaned, explicit_lang=explicit_lang)
+    sig = MultilingualSignals(language=lang)
+
+    # Check global English/common ambiguous allergy or diet wording
+    if re.search(r"\b(allergic to something|some allergy|unknown allergy|diet restriction|special diet)\b", cleaned, re.I):
+        sig.ambiguous_safety = True
+        sig.ambiguous_reason = "unspecified_allergy_or_diet"
+        return sig
+
+    rules = _LANG_RULES.get(lang)
+    if not rules:
+        return sig
+
+    # Confirmation / Cart / Order intents
+    if rules["confirm_yes"].search(cleaned) and len(cleaned.split()) <= 8:  # type: ignore[union-attr]
+        sig.intent_override = "confirm_yes"
+        return sig
+    if rules["confirm_no"].search(cleaned) and len(cleaned.split()) <= 6:  # type: ignore[union-attr]
+        sig.intent_override = "confirm_no"
+        return sig
+    if rules["cart_view"].search(cleaned):  # type: ignore[union-attr]
+        sig.intent_override = "cart_view"
+        return sig
+    if rules["cart_remove"].search(cleaned):  # type: ignore[union-attr]
+        sig.intent_override = "cart_remove"
+        return sig
+    if rules["cancel_order"].search(cleaned):  # type: ignore[union-attr]
+        sig.intent_override = "cancel_order"
+        return sig
+    if rules["track_order"].search(cleaned):  # type: ignore[union-attr]
+        sig.intent_override = "track_order"
+        return sig
+
+    # Diet rules
+    for pat, diet_val in rules["diet"]:  # type: ignore[attr-defined]
+        if pat.search(cleaned):
+            sig.diet = diet_val
+            break
+
+    # Ambiguous diet terms (never guess!)
+    if sig.diet is None and rules["ambiguous_diet"].search(cleaned):  # type: ignore[union-attr]
+        sig.ambiguous_safety = True
+        sig.ambiguous_reason = "ambiguous_diet"
+
+    # Allergens (require negation/allergy trigger in the message)
+    has_neg = bool(rules["negation"].search(cleaned))  # type: ignore[union-attr]
+    found_algs: list[str] = []
+    if has_neg:
+        for pat, alg_token in rules["allergens"]:  # type: ignore[attr-defined]
+            if pat.search(cleaned) and alg_token not in found_algs:
+                found_algs.append(alg_token)
+    sig.allergens = sorted(found_algs)
+
+    # If user explicitly mentioned allergy word without a recognized allergen -> ASK, never guess!
+    if rules["allergy_word"].search(cleaned) and not sig.allergens:  # type: ignore[union-attr]
+        sig.ambiguous_safety = True
+        sig.ambiguous_reason = "unspecified_allergy"
+
+    # Delivery time (extract BEFORE budget so "30 मिनट" is not misread as ₹30!)
+    m_eta = rules["eta"].search(cleaned)  # type: ignore[union-attr]
+    if m_eta:
+        sig.max_delivery_minutes = int(m_eta.group(1))
+
+    # Budget (remove ETA span first so the minute count is never mistaken for budget)
+    cleaned_no_eta = rules["eta"].sub(" ", cleaned)  # type: ignore[union-attr]
+    if rules["budget_ctx"].search(cleaned_no_eta):  # type: ignore[union-attr]
+        for m in rules["budget"].finditer(cleaned_no_eta):  # type: ignore[union-attr]
+            val = int(m.group(1))
+            if val >= 20:
+                sig.max_budget = val
+                break
+
+    # Spice preference
+    if rules["mild"].search(cleaned):  # type: ignore[union-attr]
+        sig.spice_preference = "mild"
+    elif rules["spicy"].search(cleaned):  # type: ignore[union-attr]
+        sig.spice_preference = "spicy"
+
+    return sig

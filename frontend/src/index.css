@@ -17,7 +17,16 @@
   body {
     background-color: var(--ik-canvas);
     color: var(--ik-bone);
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    font-family:
+      'Plus Jakarta Sans',
+      'Noto Sans Devanagari',
+      'Noto Sans Kannada',
+      'Noto Sans Tamil',
+      'Noto Sans Telugu',
+      system-ui,
+      -apple-system,
+      sans-serif;
+    line-height: 1.5;
     background-image:
       radial-gradient(circle at 18% 0%, rgba(255, 92, 26, 0.08), transparent 40%),
       radial-gradient(circle at 86% 10%, rgba(0, 208, 132, 0.06), transparent 36%),
@@ -27,8 +36,15 @@
   }
 
   h1, h2, h3 {
-    font-family: 'Space Grotesk', system-ui, sans-serif;
-    letter-spacing: -0.025em;
+    font-family:
+      'Space Grotesk',
+      'Noto Sans Devanagari',
+      'Noto Sans Kannada',
+      'Noto Sans Tamil',
+      'Noto Sans Telugu',
+      system-ui,
+      sans-serif;
+    letter-spacing: -0.02em;
   }
 }
 

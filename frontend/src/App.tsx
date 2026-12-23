@@ -2,11 +2,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { MotionConfig } from 'framer-motion'
 import { Compass, Flame, Home, LogOut, MessageSquare, Package, ShieldCheck, User } from 'lucide-react'
 import { api, getStoredToken, setStoredToken } from './lib/api'
+import { useI18n } from './i18n'
 import { formatIstClock } from './lib/ledger'
 import { AuthPage } from './components/AuthPage'
 import { ChefOrbitHome, type OrbitDishItem } from './components/ChefOrbitHome'
 import { DiscoverPage } from './components/DiscoverPage'
 import { GenieChatPage } from './components/GenieChatPage'
+import { LanguageSwitcher } from './components/LanguageSwitcher'
 import { OrdersPage } from './components/OrdersPage'
 import { ProfilePage } from './components/ProfilePage'
 import type { CartSummary, Profile } from './types'
@@ -73,6 +75,7 @@ function markChefSequenceSeen(userId: string): void {
 }
 
 export function App() {
+  const { t } = useI18n()
   const [hasToken, setHasToken] = useState<boolean>(() => Boolean(getStoredToken()))
   const [playIntroSequence, setPlayIntroSequence] = useState<boolean>(false)
   const [pendingChatDraft, setPendingChatDraft] = useState<string>('')
@@ -188,11 +191,11 @@ export function App() {
   }
 
   const navItems: { id: View; label: string; icon: typeof MessageSquare }[] = [
-    { id: 'home', label: 'Home', icon: Home },
-    { id: 'chat', label: 'Genie', icon: MessageSquare },
-    { id: 'discover', label: 'Discover', icon: Compass },
-    { id: 'orders', label: 'Orders', icon: Package },
-    { id: 'profile', label: 'Profile', icon: User },
+    { id: 'home', label: t('navHome'), icon: Home },
+    { id: 'chat', label: t('navGenie'), icon: MessageSquare },
+    { id: 'discover', label: t('navDiscover'), icon: Compass },
+    { id: 'orders', label: t('navOrders'), icon: Package },
+    { id: 'profile', label: t('navProfile'), icon: User },
   ]
 
   return (
@@ -234,21 +237,22 @@ export function App() {
                 title={n.label}
                 aria-label={n.label}
                 aria-current={view === n.id ? 'page' : undefined}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.05em] transition ${
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-semibold tracking-[0.03em] transition sm:px-2.5 ${
                   view === n.id
                     ? 'border-molten bg-molten text-canvas'
                     : 'border-transparent text-bone-muted hover:border-steel hover:bg-canvas hover:text-bone'
                 }`}
               >
-                <n.icon className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">{n.label}</span>
+                <n.icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="hidden whitespace-nowrap sm:inline">{n.label}</span>
               </button>
             ))}
+            <LanguageSwitcher className="ml-1" />
             <button
               onClick={handleLogout}
-              title="Log out"
-              aria-label="Log out"
-              className="ml-1 rounded-lg border border-transparent p-1.5 text-bone-muted hover:border-crimsonv/50 hover:text-crimsonv"
+              title={t('logout')}
+              aria-label={t('logout')}
+              className="ml-0.5 rounded-lg border border-transparent p-1.5 text-bone-muted hover:border-crimsonv/50 hover:text-crimsonv"
             >
               <LogOut className="h-4 w-4" />
             </button>

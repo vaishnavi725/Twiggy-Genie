@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass, field
 
+from app.agents.multilingual import MultilingualSignals, extract_multilingual_signals
 from app.core.normalization import (
     CANONICAL_CITIES,
     normalize_allergens,
@@ -95,6 +96,8 @@ class ExtractedConstraints:
     wants_dessert: bool = False
     wants_light: bool = False
     is_ambiguous: bool = False
+    ambiguous_safety: bool = False
+    language: str = "en"
     replace_action: bool = False
     remove_last: bool = False
     order_id_hint: str | None = None
@@ -181,17 +184,37 @@ def parse_request_constraints(
     text: str,
     *,
     has_active_cart: bool = False,
+    explicit_lang: str | None = None,
 ) -> ExtractedConstraints:
-    """Deterministically extract hard & soft constraints from user text.
+    """Deterministically extract hard & soft constraints from user text in any supported language.
 
-    Always safe to run without LLM calls; used both directly and as a verifier
-    for LLM tool-calling outputs.
+    Always safe to run without LLM calls; if a diet or allergy restriction is ambiguous,
+    sets `ambiguous_safety=True` so Genie asks instead of guessing.
     """
     cleaned = " ".join(text.strip().split())
     low = cleaned.lower()
-    c = ExtractedConstraints()
+    ml: MultilingualSignals = extract_multilingual_signals(cleaned, explicit_lang=explicit_lang)
+    c = ExtractedConstraints(language=ml.language)
 
-    # Confirmation responses
+    # Ambiguous diet/allergy check ALWAYS asks before searching or mutating cart
+    if ml.ambiguous_safety:
+        c.intent = "clarify"
+        c.is_ambiguous = True
+        c.ambiguous_safety = True
+        return c
+
+    # Language-specific intent overrides (e.g. "हाँ", "ऑर्डर रद्द करो", "कार्ट दिखाओ")
+    if ml.intent_override:
+        c.intent = ml.intent_override
+        if ml.intent_override == "cart_remove":
+            c.remove_last = True
+        if ml.intent_override in ("track_order", "cancel_order"):
+            m = re.search(r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", low)
+            if m:
+                c.order_id_hint = m.group(1)
+        return c
+
+    # Confirmation responses (English)
     if _CONFIRM_YES_PAT.search(low) and len(low.split()) <= 8:
         c.intent = "confirm_yes"
         return c
@@ -225,7 +248,7 @@ def parse_request_constraints(
         c.intent = "cart_modify"
         c.replace_action = True
 
-    # Diet extraction (hard)
+    # Diet extraction (hard) — merge English + multilingual signals
     if re.search(r"\bjain\b", low):
         c.diet = "jain"
     elif re.search(r"\bnon[-\s]?veg(etarian)?\b", low):
@@ -234,9 +257,11 @@ def parse_request_constraints(
         c.diet = "eggetarian"
     elif re.search(r"\bvegetarian|\bveg\b|\bpure\s+veg\b", low):
         c.diet = "veg"
+    elif ml.diet:
+        c.diet = ml.diet
 
-    # Allergens (hard)
-    found_alg: list[str] = []
+    # Allergens (hard) — merge English + multilingual signals
+    found_alg: list[str] = list(ml.allergens)
     for pat, token in _ALLERGEN_TRIGGERS:
         if pat.search(low):
             found_alg.append(token)
@@ -250,11 +275,15 @@ def parse_request_constraints(
         m_inr = re.search(r"(?:₹|rs\.?)\s*(\d{2,6})\b", low)
         if m_inr:
             c.max_budget = int(m_inr.group(1))
+        elif ml.max_budget is not None:
+            c.max_budget = ml.max_budget
 
     # ETA (hard)
     m_eta = re.search(r"(?:within|in|under)\s*(\d{1,3})\s*(?:min|mins|minutes?)\b", low)
     if m_eta:
         c.max_delivery_minutes = int(m_eta.group(1))
+    elif ml.max_delivery_minutes is not None:
+        c.max_delivery_minutes = ml.max_delivery_minutes
 
     # Spice preference (soft)
     if re.search(r"\bless\s+spicy|\bmild|\blight\b|\bnot\s+spicy|\bno\s+spice\b", low):
@@ -264,6 +293,8 @@ def parse_request_constraints(
         c.spice_preference = "spicy"
     elif re.search(r"\bmedium\s+spice|\bmoderate\b", low):
         c.spice_preference = "medium"
+    elif ml.spice_preference:
+        c.spice_preference = ml.spice_preference
 
     # City mentions
     for city in _CITY_TERMS:

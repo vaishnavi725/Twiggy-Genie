@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AlertTriangle, Clock, Flame, Lock, Plus, Search, ShieldAlert, ShieldCheck, Star, Utensils } from 'lucide-react'
 import { api, ApiError } from '../lib/api'
+import { useI18n } from '../i18n'
 import { buildFoodSvgFallback, getCuisineImage, getDishImage } from '../lib/foodImages'
 import type { CartSummary, Dish, Restaurant } from '../types'
 
@@ -12,6 +13,7 @@ interface Props {
 const CITIES = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune']
 
 export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
+  const { t } = useI18n()
   const [city, setCity] = useState(defaultCity)
   const [query, setQuery] = useState('')
   const [openOnly, setOpenOnly] = useState(true)
@@ -87,10 +89,8 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
           <div className="tabular-mono text-[10px] uppercase tracking-[0.12em] text-bone-dim">
             Catalog Matrix • {city}
           </div>
-          <h1 className="font-display text-3xl font-bold text-bone">Discover Restaurants</h1>
-          <p className="text-xs text-bone-muted">
-            Guardrail overlays on every restaurant &amp; dish. Photos are illustrative (freely licensed Wikimedia Commons — see <code className="text-bone-dim">ATTRIBUTION.md</code>).
-          </p>
+          <h1 className="font-display text-3xl font-bold text-bone">{t('discoverTitle')}</h1>
+          <p className="text-xs text-bone-muted">{t('discoverSubtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <select
@@ -352,7 +352,7 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
                       onClick={() => handleAdd(d)}
                       className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-molten px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.06em] text-canvas hover:bg-molten-dark disabled:cursor-not-allowed disabled:bg-steel disabled:text-bone-dim"
                     >
-                      <Plus className="h-3.5 w-3.5" /> Add
+                      <Plus className="h-3.5 w-3.5" /> {t('add')}
                     </button>
                   </div>
                 ))}

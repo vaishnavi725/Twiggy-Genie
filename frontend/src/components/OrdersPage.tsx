@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, RefreshCw, XCircle } from 'lucide-react'
 import { api } from '../lib/api'
+import { useI18n } from '../i18n'
 import type { OrderRecord } from '../types'
 
 const STEPS = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED']
 
 export function OrdersPage() {
+  const { t } = useI18n()
   const [orders, setOrders] = useState<OrderRecord[]>([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -44,7 +46,7 @@ export function OrdersPage() {
           <div className="tabular-mono text-[10px] uppercase tracking-[0.12em] text-bone-dim">
             Dispatch Telemetry
           </div>
-          <h1 className="font-display text-3xl font-bold text-bone">Orders & Live Tracking</h1>
+          <h1 className="font-display text-3xl font-bold text-bone">{t('ordersTitle')}</h1>
           <p className="text-xs text-bone-muted">
             Cancellation permitted only in <span className="tabular-mono text-bone">PLACED</span> or <span className="tabular-mono text-bone">ACCEPTED</span> state.
           </p>
@@ -53,7 +55,7 @@ export function OrdersPage() {
           onClick={load}
           className="inline-flex items-center gap-1.5 rounded-lg border border-steel bg-surface px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-bone hover:border-molten"
         >
-          <RefreshCw className="h-3.5 w-3.5" /> Refresh
+          <RefreshCw className="h-3.5 w-3.5" /> {t('refresh')}
         </button>
       </div>
 
@@ -95,7 +97,7 @@ export function OrdersPage() {
                       onClick={() => handleCancel(o.id)}
                       className="inline-flex items-center gap-1 rounded-lg border border-crimsonv/60 px-2.5 py-1 text-[11px] font-semibold text-crimsonv hover:bg-crimsonv-soft"
                     >
-                      <XCircle className="h-3.5 w-3.5" /> Cancel
+                      <XCircle className="h-3.5 w-3.5" /> {t('cancel')}
                     </button>
                   )}
                 </div>
