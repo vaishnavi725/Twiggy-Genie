@@ -81,6 +81,24 @@ class Settings(BaseSettings):
     def is_sqlite(self) -> bool:
         return self.database_url.startswith("sqlite")
 
+    @property
+    def normalized_database_url(self) -> str:
+        """Normalize Postgres/Supabase URLs for psycopg3 and enforce SSL on Supabase hosts.
+
+        Never log the returned value because it may contain database credentials.
+        """
+        url = self.database_url.strip()
+        if url.startswith("postgres://"):
+            url = "postgresql+psycopg://" + url[len("postgres://") :]
+        elif url.startswith("postgresql://"):
+            url = "postgresql+psycopg://" + url[len("postgresql://") :]
+
+        is_supabase = "supabase.co" in url or "pooler.supabase.com" in url
+        if is_supabase and "sslmode=" not in url:
+            sep = "&" if "?" in url else "?"
+            url = f"{url}{sep}sslmode=require"
+        return url
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:

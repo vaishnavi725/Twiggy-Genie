@@ -25,16 +25,23 @@ def _build_engine(database_url: str) -> Engine:
 
         return eng
 
+    connect_args: dict[str, object] = {}
+    is_pg_pooler = "pooler.supabase.com" in database_url or ":6543/" in database_url
+    if is_pg_pooler:
+        # Disable psycopg3 prepared statements cleanly for Supabase transaction/session poolers.
+        connect_args["prepare_threshold"] = None
+
     return create_engine(
         database_url,
         pool_pre_ping=True,
         pool_size=settings.db_pool_size,
         max_overflow=settings.db_max_overflow,
+        connect_args=connect_args,
         future=True,
     )
 
 
-engine = _build_engine(get_settings().database_url)
+engine = _build_engine(get_settings().normalized_database_url)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
 
