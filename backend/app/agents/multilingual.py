@@ -167,6 +167,43 @@ _LANG_RULES: dict[str, dict[str, object]] = {
         "ambiguous_diet": re.compile(r"ఉపవాసం|సాత్విక|\b(upavasam|satvik)\b", re.I),
         "allergy_word": re.compile(r"అలర్జీ|allergy|allergic", re.I),
     },
+    "mr": {
+        "script": re.compile(r"[\u0900-\u097F]"),
+        "roman_markers": re.compile(
+            r"\b(mala|hava|have|havi|nako|aat|aant|minitat|minite|shengdane|shingdane|"
+            r"tikhat|hoy|ho|radd kara|dakhva|dakhava|doodh|gahu|andi|kolambi|kaju|badam|upvas)\b",
+            re.I,
+        ),
+        "diet": [
+            (re.compile(r"जैन|\bjain\b", re.I), "jain"),
+            (re.compile(r"मांसाहारी|नॉन[\s-]?व्हेज|\bnon[\s-]?veg\b|\bmansahari\b", re.I), "nonveg"),
+            (re.compile(r"अंडी[\s-]?आहार|एग्गेटेरियन|\beggetarian\b", re.I), "eggetarian"),
+            (re.compile(r"शाकाहारी|व्हेज|\bshakahari\b|\bveg\b|\bvegetarian\b", re.I), "veg"),
+        ],
+        "allergens": [
+            (re.compile(r"शेंगदाणे|शेंगदाणा|\bshengdane\b|\bshingdane\b|\bpeanuts?\b", re.I), "peanut"),
+            (re.compile(r"दूध|डेअरी|\bdoodh\b|\bdairy\b|\bmilk\b", re.I), "dairy"),
+            (re.compile(r"गहू|ग्लूटेन|\bgahu\b|\bgluten\b|\bwheat\b", re.I), "gluten"),
+            (re.compile(r"सोया|\bsoya?\b", re.I), "soy"),
+            (re.compile(r"अंडी|अंडे|\bandi\b|\beggs?\b", re.I), "egg"),
+            (re.compile(r"कोळंबी|शेलफिश|\bkolambi\b|\bshellfish\b|\bprawns?\b", re.I), "shellfish"),
+            (re.compile(r"बदाम|काजू|अक्रोड|सुकामेवा|\bkaju\b|\bbadam\b|\bnuts?\b|\btree\s*nuts?\b", re.I), "tree_nut"),
+        ],
+        "negation": re.compile(r"नको|नाही|शिवाय|वगळून|अॅलर्जी|एलर्जी|\b(nako|nahi|shivay|allergy|allergic|no|without|free|avoid)\b", re.I),
+        "budget": re.compile(r"(?:₹|rs\.?|inr|रुपये|रु\.?|rupaye?|rupees?)?\s*(\d{2,6})\s*(?:₹|rs\.?|inr|रुपये|रु\.?|rupaye?|rupees?)?\s*(?:आत|खाली|पर्यंत|aat|under|below|max)?", re.I),
+        "budget_ctx": re.compile(r"₹|rs\.?|inr|रुपये|रु\.?|rupaye?|rupees?|आत|बजेट|aat|budget|under|below|max", re.I),
+        "eta": re.compile(r"(\d{1,3})\s*(?:मिनिट\S*|minit\w*|min|mins|minutes?)(?:[\s,!?.।]|$)", re.I),
+        "spicy": re.compile(r"तिखट|झणझणीत|मसालेदार|\btikhat\b|\bspicy\b|\bhot\b", re.I),
+        "mild": re.compile(r"कमी\s*तिखट|हलके|साधे|\bmild\b|\blight\b", re.I),
+        "confirm_yes": re.compile(r"^(होय|हो|चालेल|नक्की|ऑर्डर\s*करा|hoy|ho|chalel|order\s+kara)(?:[\s,!?.।]|$)", re.I),
+        "confirm_no": re.compile(r"^(नको|नाही|थांबा|nako|nahi)(?:[\s,!?.।]|$)", re.I),
+        "cart_view": re.compile(r"कार्ट\s*(दाखवा|बघा)|\bcart\s+(dakhva|dakhava|bagha)\b", re.I),
+        "cart_remove": re.compile(r"शेवटचा\s*(पदार्थ|आयटम)?\s*काढा|\blast\s*(item)?\s*kadha\b", re.I),
+        "cancel_order": re.compile(r"ऑर्डर\s*रद्द|रद्द\s*करा|\b(order\s+)?radd\s*(kara)?\b|\bcancel\b", re.I),
+        "track_order": re.compile(r"ऑर्डर\s*(कुठे|ट्रॅक|स्थिती)|\border\s*(kuthe|status|track)\b", re.I),
+        "ambiguous_diet": re.compile(r"उपवास|सात्विक|\b(upvas|upvaas|satvik)\b", re.I),
+        "allergy_word": re.compile(r"अॅलर्जी|एलर्जी|allergy|allergic", re.I),
+    },
 }
 
 
@@ -194,9 +231,24 @@ def detect_language(text: str, explicit_lang: str | None = None) -> str:
     if re.search(r"[\u0C00-\u0C7F]", cleaned):
         return "te"
     if re.search(r"[\u0900-\u097F]", cleaned):
-        # Distinguish Marathi vs Hindi later when Marathi is enabled
-        if re.search(r"मला|आहे|नाही|शेंगदाणे|रुपये|करा|नको|मिनिटे|ऑर्डर\s*रद्द", cleaned):
+        mr_hits = len(
+            re.findall(
+                r"मला|आहे|नाही|शेंगदाणे|शेंगदाणा|नको|करा|हवे|हवा|हवी|मिनिटांत|मिनिटे|अॅलर्जी|होय|तिखट|आत|पाहिजे",
+                cleaned,
+            )
+        )
+        hi_hits = len(
+            re.findall(
+                r"मुझे|चाहिए|नहीं|मूंगफली|करें|करो|है|हैं|के\s*अंदर|हाँ|दिखाओ|तीखा|एलर्जी|रुपए|मिनट",
+                cleaned,
+            )
+        )
+        if mr_hits > hi_hits:
             return "mr" if "mr" in _LANG_RULES else "hi"
+        if hi_hits > mr_hits:
+            return "hi"
+        if explicit_lang and explicit_lang.lower()[:2] in ("hi", "mr"):
+            return explicit_lang.lower()[:2]
         return "hi"
 
     # Romanized mixed-language markers: pick language with highest marker count

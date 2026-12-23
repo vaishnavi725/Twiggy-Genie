@@ -4,8 +4,9 @@ import { hi } from './locales/hi'
 import { kn } from './locales/kn'
 import { ta } from './locales/ta'
 import { te } from './locales/te'
+import { mr } from './locales/mr'
 
-export type LocaleCode = 'en' | 'hi' | 'kn' | 'ta' | 'te'
+export type LocaleCode = 'en' | 'hi' | 'kn' | 'ta' | 'te' | 'mr'
 
 export interface LocaleOption {
   code: LocaleCode
@@ -20,6 +21,7 @@ export const SUPPORTED_LOCALES: LocaleOption[] = [
   { code: 'kn', nativeLabel: 'ಕನ್ನಡ', englishName: 'Kannada' },
   { code: 'ta', nativeLabel: 'தமிழ்', englishName: 'Tamil' },
   { code: 'te', nativeLabel: 'తెలుగు', englishName: 'Telugu' },
+  { code: 'mr', nativeLabel: 'मराठी', englishName: 'Marathi' },
 ]
 
 const DICTIONARIES: Record<LocaleCode, Partial<TranslationDict>> = {
@@ -28,6 +30,7 @@ const DICTIONARIES: Record<LocaleCode, Partial<TranslationDict>> = {
   kn,
   ta,
   te,
+  mr,
 }
 
 const STORAGE_KEY = 'twiggy_genie_lang'

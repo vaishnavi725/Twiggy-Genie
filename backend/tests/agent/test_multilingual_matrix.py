@@ -78,6 +78,16 @@ LANGUAGE_CASES: dict[str, dict[str, str]] = {
         "confirm_marker": "అవును",
         "cancel_marker": "రద్దు",
     },
+    "mr": {
+        "order_query": "300 रुपये आत 30 मिनिटांत तिखट शाकाहारी हवे, शेंगदाणे नको",
+        "roman_query": "mala 300 rupaye aat 30 minitat tikhat shakahari havi, shengdane nako",
+        "confirm_yes": "होय, ऑर्डर करा",
+        "cancel": "ऑर्डर रद्द करा",
+        "ambiguous": "मला काहीतरी अॅलर्जी आहे",
+        "reply_marker": "ऑर्डर झाली",
+        "confirm_marker": "होय",
+        "cancel_marker": "रद्द",
+    },
 }
 
 
