@@ -49,17 +49,17 @@ const DEMO_ACCOUNTS: DemoAccount[] = [
 ]
 
 const COLLAGE_COL_A = [
-  { src: '/images/biryani.jpg', alt: 'Hyderabadi Biryani' },
-  { src: '/images/south-indian.jpg', alt: 'Masala Dosa' },
-  { src: '/images/street-food.jpg', alt: 'Street Food Platter' },
-  { src: '/images/desserts.jpg', alt: 'Gulab Jamun and Brownie' },
+  { src: '/images/biryani-1.jpg', alt: 'Hyderabadi Biryani (illustrative photo)' },
+  { src: '/images/south-indian-1.jpg', alt: 'Masala Dosa (illustrative photo)' },
+  { src: '/images/street-food-2.jpg', alt: 'Pav Bhaji (illustrative photo)' },
+  { src: '/images/desserts-3.jpg', alt: 'Chocolate Brownie (illustrative photo)' },
 ]
 
 const COLLAGE_COL_B = [
-  { src: '/images/north-indian.jpg', alt: 'Paneer Butter Masala' },
-  { src: '/images/chinese.jpg', alt: 'Hakka Noodles and Manchurian' },
-  { src: '/images/seafood.jpg', alt: 'Coastal Prawn Curry' },
-  { src: '/images/healthy.jpg', alt: 'Quinoa Paneer Salad Bowl' },
+  { src: '/images/north-indian-1.jpg', alt: 'Paneer Butter Masala (illustrative photo)' },
+  { src: '/images/chinese-1.jpg', alt: 'Hakka Noodles and Manchurian (illustrative photo)' },
+  { src: '/images/seafood-1.jpg', alt: 'Prawn Curry (illustrative photo)' },
+  { src: '/images/healthy-1.jpg', alt: 'Quinoa Salad Bowl (illustrative photo)' },
 ]
 
 const DEMO_PASSWORD = import.meta.env.VITE_DEMO_USER_PASSWORD || 'TwiggyDemo2026!'
@@ -178,6 +178,9 @@ export function AuthPage({ onAuthenticated }: Props) {
           </div>
           <h1 className="font-display text-5xl font-bold tracking-tight">Twiggy Genie</h1>
           <p className="mt-2 text-lg text-[#FFE8D9]">Tell me what you're craving.</p>
+          <p className="mt-3 text-[11px] text-[#FFE8D9]/70">
+            Photos are illustrative (freely licensed Wikimedia Commons — see ATTRIBUTION.md).
+          </p>
         </div>
       </aside>
 

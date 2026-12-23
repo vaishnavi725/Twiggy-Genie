@@ -89,7 +89,7 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
           </div>
           <h1 className="font-display text-3xl font-bold text-bone">Discover Restaurants</h1>
           <p className="text-xs text-bone-muted">
-            High-contrast dark-studio plates with live guardrail overlays on every restaurant & dish.
+            Guardrail overlays on every restaurant &amp; dish. Photos are illustrative (freely licensed Wikimedia Commons — see <code className="text-bone-dim">ATTRIBUTION.md</code>).
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -189,8 +189,8 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
                 >
                   <div className="relative h-28 w-full overflow-hidden bg-canvas">
                     <img
-                      src={getCuisineImage(r.cuisine)}
-                      alt={r.cuisine}
+                      src={getCuisineImage(r.cuisine, r.id)}
+                      alt={`${r.cuisine} — illustrative photo`}
                       onError={(e) => {
                         e.currentTarget.src = buildFoodSvgFallback(r.cuisine)
                       }}
@@ -224,6 +224,9 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
 
                     <span className="tabular-mono absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded border border-steel bg-canvas/85 px-1.5 py-0.5 text-[11px] font-semibold text-bone">
                       <Star className="h-3 w-3 fill-molten text-molten" /> {r.rating}
+                    </span>
+                    <span className="tabular-mono absolute bottom-2 right-2.5 rounded bg-canvas/80 px-1.5 py-0.5 text-[8px] uppercase tracking-[0.06em] text-bone-dim">
+                      Illustrative
                     </span>
 
                     <div className="absolute bottom-2 left-2.5 right-2.5 flex items-end justify-between gap-2">
@@ -290,8 +293,9 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
                     <div className="flex gap-3">
                       <div className="relative h-16 w-20 shrink-0 overflow-hidden rounded-lg border border-steel bg-canvas">
                         <img
-                          src={getDishImage(d.name, selected.cuisine)}
-                          alt={d.name}
+                          src={getDishImage(d.name, selected.cuisine, d.id)}
+                          alt={`${d.name} — illustrative photo`}
+                          title="Illustrative photo"
                           onError={(e) => {
                             e.currentTarget.src = buildFoodSvgFallback(d.name)
                           }}

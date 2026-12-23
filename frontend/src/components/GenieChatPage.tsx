@@ -254,8 +254,9 @@ export function GenieChatPage({
                 className="flex w-full items-center gap-2.5 rounded-lg border border-steel/70 bg-surface p-1.5 text-left transition hover:border-molten/60"
               >
                 <img
-                  src={getCuisineImage(r.cuisine)}
-                  alt={r.cuisine}
+                  src={getCuisineImage(r.cuisine, r.id)}
+                  alt={`${r.cuisine} — illustrative photo`}
+                  title="Illustrative photo"
                   onError={(e) => {
                     e.currentTarget.src = buildFoodSvgFallback(r.cuisine)
                   }}

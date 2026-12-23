@@ -108,7 +108,7 @@ export function ChefOrbitHome({
                 city: r.city,
                 cuisine: r.cuisine,
                 price: d.price,
-                image: getDishImage(d.name, r.cuisine),
+                image: getDishImage(d.name, r.cuisine, r.id),
                 allergensKnown: d.allergens_known,
                 jainFriendly: d.jain_friendly,
                 isOpenNow: r.is_orderable_now,
@@ -486,6 +486,9 @@ export function ChefOrbitHome({
           </div>
         </div>
       )}
+      <div className="pointer-events-none absolute bottom-2 right-4 z-20 hidden text-[10px] text-bone-dim/80 md:block">
+        Food photos are illustrative (Wikimedia Commons · ATTRIBUTION.md).
+      </div>
     </section>
   )
 }
