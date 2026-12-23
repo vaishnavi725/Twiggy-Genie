@@ -122,8 +122,7 @@ export function OrdersPage() {
                 {o.items.map((it) => (
                   <div key={it.dish_id} className="flex justify-between">
                     <span>
-                      <span className="tabular-mono text-bone">{it.quantity}×</span> {it.name}{' '}
-                      <span className="tabular-mono text-[10px] text-bone-dim">({it.dish_id})</span>
+                      <span className="tabular-mono text-bone">{it.quantity}×</span> {it.name}
                     </span>
                     <span className="tabular-mono text-bone">₹{it.line_total}</span>
                   </div>

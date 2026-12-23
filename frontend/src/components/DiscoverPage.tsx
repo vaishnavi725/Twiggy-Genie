@@ -62,8 +62,8 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
       setReplacePrompt(null)
       setToast(
         replaceRestaurant
-          ? `Replaced cart and added ${dish.name} (${dish.id})`
-          : `Added ${dish.name} (${dish.id}) to cart`,
+          ? `Replaced cart and added ${dish.name}`
+          : `Added ${dish.name} to cart`,
       )
       setTimeout(() => setToast(''), 3500)
     } catch (e) {
@@ -233,7 +233,7 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
                       <div className="min-w-0">
                         <div className="truncate font-display text-base font-bold text-bone">{r.name}</div>
                         <div className="tabular-mono text-[10px] text-bone-muted">
-                          {r.id} • {r.cuisine} • {r.open_hours}
+                          {r.cuisine} • {r.open_hours}
                         </div>
                       </div>
                       <span className="tabular-mono shrink-0 text-[10px] font-semibold text-emeraldv">
@@ -316,7 +316,6 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
                       <div>
                         <div className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-bone">
                           <span>{d.name}</span>
-                          <span className="tabular-mono text-[10px] text-bone-dim">{d.id}</span>
                           {d.jain_friendly && (
                             <span className="industrial-stamp rounded border border-emeraldv/50 bg-emeraldv-soft px-1.5 py-0.5 text-[9px] font-semibold text-emeraldv">
                               Jain

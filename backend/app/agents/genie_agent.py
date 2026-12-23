@@ -354,7 +354,7 @@ class GenieAgent:
                 if not cart.items:
                     state["reply"] = "Your cart is currently empty."
                 else:
-                    lines = [f"- {i.quantity}× {i.name} (`{i.dish_id}`) — ₹{i.line_total}" for i in cart.items]
+                    lines = [f"- {i.quantity}× {i.name} — ₹{i.line_total}" for i in cart.items]
                     state["reply"] = (
                         f"Your cart from **{cart.restaurant_name}**:\n" + "\n".join(lines) +
                         f"\nSubtotal ₹{cart.subtotal} + ₹{cart.delivery_fee} delivery = **₹{cart.total_amount}** | ETA ~{cart.eta_minutes} min."
@@ -373,7 +373,7 @@ class GenieAgent:
                 self._trace(state, "remove_item", {"dish_id": last.dish_id}, f"Removed {last.name}")
                 state["action_taken"] = "cart_removed"
                 state["reply"] = (
-                    f"Removed **{last.name}** (`{last.dish_id}`) from your cart. "
+                    f"Removed **{last.name}** from your cart. "
                     f"New total: ₹{updated.total_amount} ({updated.item_count} item(s))."
                 )
                 return state
@@ -404,7 +404,7 @@ class GenieAgent:
                     self._trace(state, "replace_cart_item", {"old": target.dish_id, "new": pick.id}, f"Swapped {target.name} -> {pick.name}")
                     state["action_taken"] = "cart_replaced"
                     state["reply"] = (
-                        f"Replaced **{target.name}** with **{pick.name}** (`{pick.id}`, spice {pick.spice_level}/5, ₹{pick.price}). "
+                        f"Replaced **{target.name}** with **{pick.name}** (spice {pick.spice_level}/5, ₹{pick.price}). "
                         "Would you like me to prepare an updated order preview?"
                     )
                     return state
@@ -513,7 +513,7 @@ class GenieAgent:
                 state["action_taken"] = "refuse_or_alternative"
                 if alts:
                     alt_lines = [
-                        f"- **{a.dish_name}** (`{a.dish_id}`) from {a.restaurant_name} — {a.reason}"
+                        f"- **{a.dish_name}** from {a.restaurant_name} — {a.reason}"
                         for a in alts
                     ]
                     state["reply"] = "\n".join(notes) + "\n\nSafe alternatives available right now:\n" + "\n".join(alt_lines)
@@ -524,7 +524,7 @@ class GenieAgent:
             state["recommendations"] = [_rec_to_dict(r) for r in rec_res.recommendations]
             top = rec_res.recommendations[0]
             lines = [
-                f"- **{r.dish_name}** (`{r.dish_id}`) at {r.restaurant_name} — {r.reason}"
+                f"- **{r.dish_name}** at {r.restaurant_name} — {r.reason}"
                 for r in rec_res.recommendations[:3]
             ]
 
@@ -536,7 +536,7 @@ class GenieAgent:
 
             # Add top safe match to cart & generate preview ONLY (NEVER place_order without explicit yes!)
             try:
-                self._emit(state, emitter, "updating_cart", f"Adding {mc.quantity}× {top.dish_name} ({top.dish_id}) to cart")
+                self._emit(state, emitter, "updating_cart", f"Adding {mc.quantity}× {top.dish_name} to cart")
                 self.cart_svc.clear_cart(uid)
                 self.cart_svc.add_item(uid, dish_id=top.dish_id, quantity=mc.quantity)
                 self._trace(state, "add_to_cart", {"dish_id": top.dish_id, "quantity": mc.quantity}, f"Added {top.dish_name}")

@@ -146,7 +146,7 @@ export function App() {
       if (profile) markChefSequenceSeen(profile.user_id)
       setPlayIntroSequence(false)
       setPendingChatDraft(
-        `I'd like to order ${item.dishName} (${item.dishId}) from ${item.restaurantName} (${item.city})`,
+        `I'd like to order ${item.dishName} from ${item.restaurantName} (${item.city})`,
       )
       setView('chat')
     },

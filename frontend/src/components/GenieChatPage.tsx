@@ -265,7 +265,7 @@ export function GenieChatPage({
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[11px] font-semibold text-bone">{r.name}</div>
                   <div className="tabular-mono flex items-center gap-1.5 text-[9px] text-bone-dim">
-                    <span>{r.id}</span>
+                    <span>{r.cuisine}</span>
                     {r.is_orderable_now ? (
                       <span className="text-emeraldv">OPEN ~{r.eta_minutes}m</span>
                     ) : (
@@ -321,8 +321,8 @@ export function GenieChatPage({
       <section className="flex flex-col lg:col-span-6">
         <div className="flex-1 space-y-4 overflow-y-auto p-4 md:p-6 scrollbar-thin">
           {messages.length === 0 ? (
-            <div className="mx-auto max-w-lg py-10 text-center">
-              <div className="industrial-stamp mx-auto mb-2 inline-flex items-center gap-1.5 rounded-full border border-emeraldv/45 bg-emeraldv-soft px-3 py-0.5 text-[10px] font-semibold text-emeraldv">
+            <div className="mx-auto max-w-lg py-10 text-left">
+              <div className="industrial-stamp mb-2 inline-flex items-center gap-1.5 rounded-full border border-emeraldv/45 bg-emeraldv-soft px-3 py-0.5 text-[10px] font-semibold text-emeraldv">
                 <span className="h-1.5 w-1.5 rounded-full bg-emeraldv pulse-open" />
                 Constraint Engine Online
               </div>
@@ -335,10 +335,10 @@ export function GenieChatPage({
                   <button
                     key={ex}
                     onClick={() => sendMessage(ex)}
-                    className="flex items-start gap-2.5 rounded-xl border border-steel bg-surface px-3.5 py-2.5 text-xs font-medium text-bone transition hover:border-molten/70"
+                    className="flex w-full items-start gap-2.5 rounded-xl border border-steel bg-surface px-3.5 py-2.5 text-left text-xs font-medium text-bone transition hover:border-molten/70"
                   >
-                    <span className="tabular-mono text-[10px] font-bold text-molten">0{i + 1}</span>
-                    <span>“{ex}”</span>
+                    <span className="tabular-mono shrink-0 text-[10px] font-bold text-molten">0{i + 1}</span>
+                    <span className="text-left">“{ex}”</span>
                   </button>
                 ))}
               </div>
@@ -519,7 +519,7 @@ export function GenieChatPage({
               <div>
                 <div className="font-semibold text-bone">{cart.restaurant_name}</div>
                 <div className="tabular-mono text-[10px] text-bone-dim">
-                  {cart.restaurant_id} • CART v{cart.version}
+                  Basket v{cart.version}
                 </div>
               </div>
               <span
@@ -555,7 +555,7 @@ export function GenieChatPage({
                         )}
                       </div>
                       <div className="tabular-mono mt-0.5 text-[10px] text-bone-muted">
-                        {item.dish_id} • ₹{item.unit_price}×{item.quantity} = <span className="text-bone">₹{item.line_total}</span>
+                        ₹{item.unit_price}×{item.quantity} = <span className="text-bone">₹{item.line_total}</span>
                       </div>
                     </div>
                   </div>
