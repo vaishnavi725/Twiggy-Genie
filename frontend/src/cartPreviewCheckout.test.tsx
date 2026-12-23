@@ -14,6 +14,7 @@ const profile: Profile = {
   diet: 'veg',
   allergens: ['peanut'],
   default_budget: 5000,
+  is_eval: false,
 }
 
 function makeCart(total: number, highValue: boolean): CartSummary {
@@ -90,6 +91,7 @@ function makePreview(total: number, highValue: boolean): OrderPreview {
     eta_source: 'city_centroid',
     delivery_address_text: 'Bengaluru',
     high_value_required: highValue,
+    high_value_message: highValue ? 'Order exceeds ₹2,000' : null,
     all_checks_passed: true,
     safety_checks: [{ name: 'diet', passed: true, detail: 'OK' }],
   }

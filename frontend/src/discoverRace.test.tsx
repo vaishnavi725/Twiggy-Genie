@@ -30,14 +30,15 @@ function makeRestaurant(id: string, name: string, city: string): Restaurant {
 
 describe('BP-02 DiscoverPage race condition', () => {
   it('ignores stale earlier city responses that resolve after a newer selection', async () => {
-    let resolveBlr!: (v: unknown) => void
-    let resolveHyd!: (v: unknown) => void
+    type ListResp = { items: Restaurant[]; total: number; page: number; page_size: number; has_more: boolean }
+    let resolveBlr!: (v: ListResp) => void
+    let resolveHyd!: (v: ListResp) => void
 
     vi.spyOn(api, 'searchRestaurants').mockImplementation((params) => {
       if (params.city === 'Bengaluru') {
-        return new Promise((r) => { resolveBlr = r }) as ReturnType<typeof api.searchRestaurants>
+        return new Promise<ListResp>((r) => { resolveBlr = r })
       }
-      return new Promise((r) => { resolveHyd = r }) as ReturnType<typeof api.searchRestaurants>
+      return new Promise<ListResp>((r) => { resolveHyd = r })
     })
 
     render(
