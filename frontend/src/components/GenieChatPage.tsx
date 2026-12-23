@@ -78,6 +78,10 @@ export function GenieChatPage({
   const [sending, setSending] = useState(false)
   const [activePreview, setActivePreview] = useState<OrderPreview | null>(null)
   const [highValueAck, setHighValueAck] = useState(false)
+  const [previewLoading, setPreviewLoading] = useState(false)
+  const [placingOrder, setPlacingOrder] = useState(false)
+  const [cartNotice, setCartNotice] = useState('')
+  const [cartError, setCartError] = useState('')
   const [quickRestaurants, setQuickRestaurants] = useState<Restaurant[]>([])
   const [error, setError] = useState('')
 
@@ -207,11 +211,50 @@ export function GenieChatPage({
   }
 
   const handleQty = async (dishId: string, qty: number) => {
+    setCartError('')
     try {
       const updated = await api.updateCartItem(dishId, Math.max(0, qty))
       onCartUpdated(updated)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Cart update failed')
+    }
+  }
+
+  const handlePreviewFromCart = async () => {
+    setCartError('')
+    setCartNotice('')
+    setPreviewLoading(true)
+    try {
+      const preview = await api.previewOrder()
+      setActivePreview(preview)
+      setHighValueAck(false)
+      setCartNotice('Preview ready. Review the checks below and explicitly confirm to place your order.')
+    } catch (e) {
+      setCartError(e instanceof Error ? e.message : 'Could not preview order')
+    } finally {
+      setPreviewLoading(false)
+    }
+  }
+
+  const handlePlaceFromCart = async () => {
+    if (!activePreview || placingOrder) return
+    if (activePreview.high_value_required && !highValueAck) return
+    if (snapshotDiff && !snapshotDiff.inSync) {
+      setCartError('Cart changed since preview. Click Preview Order again.')
+      return
+    }
+    setCartError('')
+    setPlacingOrder(true)
+    try {
+      await api.placeOrder(activePreview.confirmation_id, highValueAck)
+      setActivePreview(null)
+      setHighValueAck(false)
+      setCartNotice('Order placed! Track it in Orders.')
+      onCartUpdated(await api.getCart())
+    } catch (e) {
+      setCartError(e instanceof Error ? e.message : 'Order placement failed')
+    } finally {
+      setPlacingOrder(false)
     }
   }
 
@@ -679,6 +722,89 @@ export function GenieChatPage({
               allPassed={cart.all_checks_passed}
               highValueRequired={cart.high_value_required}
             />
+
+            {cartNotice && (
+              <div
+                role="status"
+                className="rounded-lg border border-emeraldv/50 bg-emeraldv-soft p-2 text-[10px] text-emeraldv"
+              >
+                {cartNotice}
+              </div>
+            )}
+            {cartError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-crimsonv/60 bg-crimsonv-soft p-2 text-[10px] text-crimsonv"
+              >
+                {cartError}
+              </div>
+            )}
+
+            <button
+              type="button"
+              data-testid="cart-preview-order-btn"
+              disabled={!cart.all_checks_passed || previewLoading || sending || placingOrder}
+              onClick={handlePreviewFromCart}
+              className="w-full rounded-lg border border-molten bg-molten px-3 py-2 text-[11px] font-bold uppercase tracking-[0.06em] text-canvas transition hover:bg-molten-dark disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              {previewLoading ? 'Validating Basket...' : 'Preview Order'}
+            </button>
+
+            {activePreview && (
+              <div
+                data-testid="cart-confirm-panel"
+                className="space-y-2 rounded-xl border border-emeraldv/50 bg-canvas p-2.5 text-[11px]"
+              >
+                <div className="font-semibold text-bone">
+                  Confirm order • ₹{activePreview.total_amount}
+                </div>
+                {snapshotDiff && !snapshotDiff.inSync && (
+                  <div className="text-[10px] text-hazard">
+                    Cart changed after preview — click Preview Order again before placing.
+                  </div>
+                )}
+                {activePreview.high_value_required && (
+                  <label className="flex cursor-pointer items-start gap-2 rounded border border-molten/60 bg-molten-soft p-2 text-[10px] text-bone">
+                    <input
+                      type="checkbox"
+                      checked={highValueAck}
+                      onChange={(e) => setHighValueAck(e.target.checked)}
+                      className="mt-0.5 accent-molten"
+                    />
+                    <span>
+                      I confirm this order exceeds ₹2,000 (₹{activePreview.total_amount}).
+                    </span>
+                  </label>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    data-testid="cart-place-order-btn"
+                    disabled={
+                      placingOrder ||
+                      (activePreview.high_value_required && !highValueAck) ||
+                      Boolean(snapshotDiff && !snapshotDiff.inSync)
+                    }
+                    onClick={handlePlaceFromCart}
+                    className="flex-1 rounded-lg bg-emeraldv px-3 py-2 text-[11px] font-bold text-canvas hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    {placingOrder ? 'Placing...' : `Confirm & Place (₹${activePreview.total_amount})`}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={placingOrder}
+                    onClick={() => {
+                      setActivePreview(null)
+                      setHighValueAck(false)
+                      setCartNotice('')
+                    }}
+                    className="rounded-lg border border-steel px-2.5 py-2 text-[10px] text-bone-muted hover:text-bone"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </aside>
