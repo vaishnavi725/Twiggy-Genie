@@ -1,5 +1,6 @@
 import type {
   Address,
+  AgentStep,
   CartSummary,
   ConversationSummary,
   Dish,
@@ -124,7 +125,7 @@ export const api = {
   listConversations: () => apiFetch<ConversationSummary[]>('/api/chat/conversations'),
   createConversation: () => apiFetch<ConversationSummary>('/api/chat/conversations', { method: 'POST' }),
   getMessages: (convId: string) =>
-    apiFetch<{ id: string; role: 'user' | 'assistant'; content: string; tool_trace: ToolTraceStep[]; metadata: { preview?: OrderPreview } }[]>(
+    apiFetch<{ id: string; role: 'user' | 'assistant'; content: string; tool_trace: ToolTraceStep[]; metadata: { preview?: OrderPreview; agent_steps?: AgentStep[] } }[]>(
       `/api/chat/conversations/${convId}/messages`,
     ),
 
@@ -135,6 +136,7 @@ export const api = {
   ): Promise<{
     conversation_id: string
     reply: string
+    agent_steps?: AgentStep[]
     tool_trace: ToolTraceStep[]
     preview: OrderPreview | null
     order: OrderRecord | null
@@ -183,6 +185,7 @@ export const api = {
     return finalData as {
       conversation_id: string
       reply: string
+      agent_steps?: AgentStep[]
       tool_trace: ToolTraceStep[]
       preview: OrderPreview | null
       order: OrderRecord | null

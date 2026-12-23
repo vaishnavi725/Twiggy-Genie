@@ -130,6 +130,7 @@ export function GenieChatPage({
           role: m.role,
           content: m.content,
           tool_trace: m.tool_trace,
+          agent_steps: m.metadata?.agent_steps || [],
           preview: m.metadata?.preview || null,
         })),
       )
@@ -184,6 +185,7 @@ export function GenieChatPage({
           id: `a-${Date.now()}`,
           role: 'assistant',
           content: res.reply,
+          agent_steps: res.agent_steps || [],
           tool_trace: res.tool_trace,
           preview: res.preview,
           events: collected,
@@ -373,21 +375,61 @@ export function GenieChatPage({
 
                     <div className="whitespace-pre-wrap">{m.content}</div>
 
-                    {m.tool_trace && m.tool_trace.length > 0 && (
-                      <details className="mt-3 rounded-lg border border-steel bg-canvas/85 p-2.5 text-[11px] text-bone-muted">
+                    {((m.agent_steps && m.agent_steps.length > 0) || (m.tool_trace && m.tool_trace.length > 0)) && (
+                      <details
+                        open
+                        data-testid="agent-trace-details"
+                        className="mt-3 rounded-lg border border-steel bg-canvas/85 p-2.5 text-[11px] text-bone-muted"
+                      >
                         <summary className="tabular-mono flex cursor-pointer items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-bone">
-                          <ChevronDown className="h-3.5 w-3.5 text-molten" /> Real tool trace ({m.tool_trace.length} call{m.tool_trace.length > 1 ? 's' : ''})
+                          <ChevronDown className="h-3.5 w-3.5 text-molten" /> Real tool trace ({m.agent_steps?.length || 0} agent step{(m.agent_steps?.length || 0) === 1 ? '' : 's'} · {m.tool_trace?.length || 0} tool call{(m.tool_trace?.length || 0) === 1 ? '' : 's'})
                         </summary>
-                        <ol className="mt-2 space-y-1.5 border-l border-steel pl-3">
-                          {m.tool_trace.map((t, i) => (
-                            <li key={i} className="tabular-mono text-[10px]">
-                              <span className={t.ok ? 'font-semibold text-emeraldv' : 'font-semibold text-crimsonv'}>
-                                [{i + 1}] {t.ok ? '✓' : '✗'} {t.tool}
-                              </span>{' '}
-                              — <span className="text-bone-muted">{t.summary}</span>
-                            </li>
-                          ))}
-                        </ol>
+
+                        {m.agent_steps && m.agent_steps.length > 0 && (
+                          <div className="mt-2 space-y-1.5" data-testid="agent-steps-list">
+                            <div className="tabular-mono text-[9px] font-semibold uppercase tracking-[0.08em] text-bone-dim">
+                              Agent pipeline
+                            </div>
+                            <ol className="space-y-1 border-l border-emeraldv/40 pl-3">
+                              {m.agent_steps.map((step, i) => (
+                                <li key={i} className="tabular-mono text-[10px]">
+                                  <span
+                                    className={`inline-block rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                                      step.status === 'blocked'
+                                        ? 'bg-crimsonv-soft text-crimsonv'
+                                        : step.agent === 'Safety Gate'
+                                          ? 'bg-emeraldv-soft text-emeraldv'
+                                          : 'bg-surface text-molten'
+                                    }`}
+                                  >
+                                    {step.agent}
+                                  </span>{' '}
+                                  <span className="text-bone-dim">{step.duration_ms}ms</span> —{' '}
+                                  <span className="text-bone-muted">{step.summary}</span>
+                                </li>
+                              ))}
+                            </ol>
+                          </div>
+                        )}
+
+                        {m.tool_trace && m.tool_trace.length > 0 && (
+                          <div className="mt-2.5 space-y-1.5" data-testid="tool-calls-list">
+                            <div className="tabular-mono text-[9px] font-semibold uppercase tracking-[0.08em] text-bone-dim">
+                              MCP tool calls
+                            </div>
+                            <ol className="space-y-1 border-l border-steel pl-3">
+                              {m.tool_trace.map((t, i) => (
+                                <li key={i} className="tabular-mono text-[10px]">
+                                  <span className={t.ok ? 'font-semibold text-emeraldv' : 'font-semibold text-crimsonv'}>
+                                    [{i + 1}] {t.ok ? '✓' : '✗'} {t.tool}
+                                  </span>
+                                  {t.agent ? <span className="text-bone-dim"> ({t.agent})</span> : null} —{' '}
+                                  <span className="text-bone-muted">{t.summary}</span>
+                                </li>
+                              ))}
+                            </ol>
+                          </div>
+                        )}
                       </details>
                     )}
 

@@ -142,8 +142,16 @@ export interface OrderRecord {
   updated_at: string
 }
 
+export interface AgentStep {
+  agent: string
+  status: 'done' | 'blocked' | string
+  duration_ms: number
+  summary: string
+}
+
 export interface ToolTraceStep {
   tool: string
+  agent?: string
   args: Record<string, unknown>
   ok: boolean
   summary: string
@@ -179,6 +187,7 @@ export interface ChatMessage {
   id: string
   role: 'user' | 'assistant'
   content: string
+  agent_steps?: AgentStep[]
   tool_trace?: ToolTraceStep[]
   preview?: OrderPreview | null
   events?: StreamEvent[]

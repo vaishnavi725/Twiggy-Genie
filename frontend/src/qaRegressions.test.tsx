@@ -173,4 +173,48 @@ describe('QA regression fixes', () => {
 
     expect(screen.getByTestId('orbit-loading-state').textContent).toMatch(/Loading verified safe dishes/i)
   })
+
+  it('Step 5: GenieChatPage renders visible agent pipeline steps and MCP tool calls', async () => {
+    vi.spyOn(api, 'listConversations').mockResolvedValue([])
+    vi.spyOn(api, 'searchRestaurants').mockResolvedValue({
+      items: [],
+      total: 0,
+      page: 1,
+      page_size: 6,
+      has_more: false,
+    })
+    vi.spyOn(api, 'streamChat').mockResolvedValueOnce({
+      conversation_id: 'conv-steps-1',
+      reply: 'Top verified matches ready.',
+      agent_steps: [
+        { agent: 'Planner', status: 'done', duration_ms: 2, summary: 'Routed to Search Agent' },
+        { agent: 'Safety Gate', status: 'done', duration_ms: 4, summary: 'PASSED all 7 code checks.' },
+      ],
+      tool_trace: [
+        { tool: 'search_restaurants', agent: 'Search Agent', args: { city: 'Bengaluru' }, ok: true, summary: 'Found 5 open' },
+      ],
+      preview: null,
+      order: null,
+      cart: null,
+    })
+
+    render(
+      <GenieChatPage
+        profile={mockProfile}
+        cart={null}
+        onCartUpdated={vi.fn()}
+        onNavigate={vi.fn()}
+      />,
+    )
+
+    const input = screen.getByLabelText('Message Genie')
+    fireEvent.change(input, { target: { value: 'spicy veg' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
+
+    const stepsList = await screen.findByTestId('agent-steps-list')
+    const toolsList = await screen.findByTestId('tool-calls-list')
+    expect(stepsList.textContent).toMatch(/Planner/i)
+    expect(stepsList.textContent).toMatch(/Safety Gate/i)
+    expect(toolsList.textContent).toMatch(/search_restaurants/i)
+  })
 })
