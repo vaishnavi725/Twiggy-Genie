@@ -5,7 +5,11 @@ All images in this directory are **illustrative food photographs** downloaded fr
 Wikimedia Commons under freely reusable licenses (CC0 / Public Domain / CC BY / CC BY-SA).
 They do not depict real restaurants or actual plated orders.
 
-Total freely licensed photos stored locally: **24** (3 distinct photos per cuisine across 8 cuisines).
+- Restaurant/cuisine photos: **24** (compressed <=640px JPEG)
+- Base-dish photos: **33** distinct dishes (1 unique Wikimedia file per dish, compressed <=640px JPEG)
+- Missing (clean SVG placeholder with dish name, never reused): **13**
+
+## Restaurant / Cuisine Photos
 
 | File | Cuisine | Title | Author | License | Source |
 |---|---|---|---|---|---|
@@ -33,3 +37,57 @@ Total freely licensed photos stored locally: **24** (3 distinct photos per cuisi
 | `street-food-1.jpg` | `street-food` | Golgappe in Bhopal 2.jpg | Suyash.dwivedi | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Golgappe_in_Bhopal_2.jpg) |
 | `street-food-2.jpg` | `street-food` | Pav Bhaji – Popular Indian Street Food.png | PrabhatRanaWiki | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Pav_Bhaji_%E2%80%93_Popular_Indian_Street_Food.png) |
 | `street-food-3.jpg` | `street-food` | Bhel puri Snack.jpg | Sandhiya Rangasami | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Bhel_puri_Snack.jpg) |
+
+## Base-Dish Photos (1 Unique Photo Per Dish)
+
+| File | Base Dish | Title | Author | License | Source |
+|---|---|---|---|---|---|
+| `dishes/aloo-paratha.jpg` | Aloo Paratha | Aloo Paratha (96238).jpg | Gannu03 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Aloo_Paratha_(96238).jpg) |
+| `dishes/bhel-puri.jpg` | Bhel Puri | Bhel puri chat, photographed in West Bengal, India, September 24, 2024.jpg | Billjones94 | [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en) | [Commons](https://commons.wikimedia.org/wiki/File:Bhel_puri_chat,_photographed_in_West_Bengal,_India,_September_24,_2024.jpg) |
+| `dishes/butter-chicken.jpg` | Butter Chicken | Butter Chicken, City Grill Kottayam.jpg | Vis M | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Butter_Chicken,_City_Grill_Kottayam.jpg) |
+| `dishes/chicken-kathi-roll.jpg` | Chicken Kathi Roll | Chicken-kathi-roll-recipe.jpg | Vivekpat30 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Chicken-kathi-roll-recipe.jpg) |
+| `dishes/chilli-paneer.jpg` | Chilli Paneer | Chilly Paneer 01.jpg | Marajozkee | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Chilly_Paneer_01.jpg) |
+| `dishes/chocolate-brownie.jpg` | Chocolate Brownie | Milk chocolate brownies.JPG | Evian Pepper | Public domain | [Commons](https://commons.wikimedia.org/wiki/File:Milk_chocolate_brownies.JPG) |
+| `dishes/chole-bhature.jpg` | Chole Bhature | Chole Bhature 2.jpg | Gannu03 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Chole_Bhature_2.jpg) |
+| `dishes/dal-makhani.jpg` | Dal Makhani | Urad daal with assorted indian bread and salad.jpg | Hritik Sharma2801 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Urad_daal_with_assorted_indian_bread_and_salad.jpg) |
+| `dishes/egg-biryani.jpg` | Egg Biryani | Chicken Biryani with Boiled Egg.jpg | Dr. Chinchu C. | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Chicken_Biryani_with_Boiled_Egg.jpg) |
+| `dishes/fish-fry.jpg` | Fish Fry | Masala fish fry by be hungry.jpg | Be Hungry Cooking | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Masala_fish_fry_by_be_hungry.jpg) |
+| `dishes/grilled-chicken-bowl.jpg` | Grilled Chicken Bowl | Caesar Salad & Grilled Chicken (30548011308).jpg | Prayitno / Thank you for (12 millions +) view from Los Angeles, USA | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0) | [Commons](https://commons.wikimedia.org/wiki/File:Caesar_Salad_%26_Grilled_Chicken_(30548011308).jpg) |
+| `dishes/hyderabadi-chicken-biryani.jpg` | Hyderabadi Chicken Biryani | Chicken Hyderabadi Biryani.JPG | Dheerajk88 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Chicken_Hyderabadi_Biryani.JPG) |
+| `dishes/idli-sambar.jpg` | Idli Sambar | Idli Sambar Chutney in Madras.JPG | Ask27 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) | [Commons](https://commons.wikimedia.org/wiki/File:Idli_Sambar_Chutney_in_Madras.JPG) |
+| `dishes/jeera-rice.jpg` | Jeera Rice | Jeera rice.jpg | Marajozkee | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Jeera_rice.jpg) |
+| `dishes/kadai-paneer.jpg` | Kadai Paneer | Kadai paneer with garlic naan.jpg | YKanchan07 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Kadai_paneer_with_garlic_naan.jpg) |
+| `dishes/kung-pao-chicken.jpg` | Kung Pao Chicken | Kung Pao Chicken at Yujiayan Restaurant (20230510123120).jpg | N509FZ | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Kung_Pao_Chicken_at_Yujiayan_Restaurant_(20230510123120).jpg) |
+| `dishes/lemon-rice.jpg` | Lemon Rice | Lemon Rice in Kerala.jpg | Ganesh Gore | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Lemon_Rice_in_Kerala.jpg) |
+| `dishes/masala-dosa.jpg` | Masala Dosa | A plate of South Indian Masala Dosa.jpg | Billjones94 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:A_plate_of_South_Indian_Masala_Dosa.jpg) |
+| `dishes/mutton-biryani.jpg` | Mutton Biryani | Mutton Biryani, Singapore.jpg | EurovisionNim | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Mutton_Biryani,_Singapore.jpg) |
+| `dishes/mysore-masala-dosa.jpg` | Mysore Masala Dosa | Mysore masala dosa in Mysuru, July 2013.jpg | Sunnya343 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Mysore_masala_dosa_in_Mysuru,_July_2013.jpg) |
+| `dishes/paneer-biryani.jpg` | Paneer Biryani | Biryani in Hyderabad.jpg | Medhi jyoti | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Biryani_in_Hyderabad.jpg) |
+| `dishes/paneer-butter-masala.jpg` | Paneer Butter Masala | Paneer butter masala 2.jpg | Gannu03 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Paneer_butter_masala_2.jpg) |
+| `dishes/pani-puri.jpg` | Pani Puri | Homemade Pani Puri served with spiced tamarind water.jpg | দিম্পল দাস | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Homemade_Pani_Puri_served_with_spiced_tamarind_water.jpg) |
+| `dishes/peanut-chikki.jpg` | Peanut Chikki | Peanut Chikki.JPG | Zeel Patel | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Peanut_Chikki.JPG) |
+| `dishes/prawn-curry.jpg` | Prawn Curry | Shrimp masala made with jumbo prawns.jpg | Jon Sullivan | Public domain | [Commons](https://commons.wikimedia.org/wiki/File:Shrimp_masala_made_with_jumbo_prawns.jpg) |
+| `dishes/quinoa-salad.jpg` | Quinoa Salad | Healthy quinoa salad with dried fruit.jpg | TorbeyCharbel | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Healthy_quinoa_salad_with_dried_fruit.jpg) |
+| `dishes/rasmalai.jpg` | Rasmalai | Ras Malai.JPG | Miansari66 | [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en) | [Commons](https://commons.wikimedia.org/wiki/File:Ras_Malai.JPG) |
+| `dishes/rava-upma.jpg` | Rava Upma | Rava Upma (Suji or Semolina Upma).JPG | Mdsmds0 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Rava_Upma_(Suji_or_Semolina_Upma).JPG) |
+| `dishes/sprouts-chaat.jpg` | Sprouts Chaat | Sprout Chaat.jpg | Bingo2310 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Sprout_Chaat.jpg) |
+| `dishes/vada-pav.jpg` | Vada Pav | Crunchy Crispy Vada pav.jpg | Sharvarism | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Crunchy_Crispy_Vada_pav.jpg) |
+| `dishes/veg-dum-biryani.jpg` | Veg Dum Biryani | Vegetable Biryani IMG 001.jpg | Phadke09 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Vegetable_Biryani_IMG_001.jpg) |
+| `dishes/veg-manchurian.jpg` | Veg Manchurian | Vegetable manchurian.jpg | Msec109 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Vegetable_manchurian.jpg) |
+| `dishes/veg-thali.jpg` | Veg Thali | Assamese Veg Thali.jpg | পল্লৱ কুমাৰ নাথ | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Assamese_Veg_Thali.jpg) |
+
+## Dishes Using Clean SVG Placeholder (No Verified Unique Photo Found)
+
+- `chettinad-chicken`
+- `crab-masala`
+- `dabeli`
+- `egg-fried-rice`
+- `fruit-custard`
+- `gulab-jamun`
+- `medu-vada`
+- `millet-khichdi`
+- `paneer-tikka-salad`
+- `pav-bhaji`
+- `rogan-josh`
+- `schezwan-fried-rice`
+- `veg-hakka-noodles`

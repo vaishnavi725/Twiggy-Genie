@@ -1,8 +1,31 @@
-import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Clock, Flame, Lock, Plus, Search, ShieldAlert, ShieldCheck, Star, Utensils } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  AlertTriangle,
+  ArrowUpDown,
+  Clock,
+  Flame,
+  Leaf,
+  Lock,
+  Plus,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  Star,
+  Utensils,
+} from 'lucide-react'
 import { api, ApiError } from '../lib/api'
 import { useI18n } from '../i18n'
-import { buildFoodSvgFallback, getCuisineImage, getDishImage } from '../lib/foodImages'
+import {
+  buildFoodSvgFallback,
+  getBaseDishImageUrl,
+  getCuisineImageCandidates,
+} from '../lib/foodImages'
+import {
+  allocateUniqueImageUrl,
+  buildMenuSections,
+  groupDishesByBase,
+  type MenuSortOption,
+} from '../lib/menuGrouping'
 import type { CartSummary, Dish, Restaurant } from '../types'
 
 interface Props {
@@ -22,11 +45,25 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
   const [dishes, setDishes] = useState<Dish[]>([])
   const [excludedCount, setExcludedCount] = useState(0)
   const [toast, setToast] = useState('')
-  const [replacePrompt, setReplacePrompt] = useState<{ dish: Dish; restaurantName: string; message: string } | null>(null)
+  const [replacePrompt, setReplacePrompt] = useState<{
+    dish: Dish
+    restaurantName: string
+    message: string
+  } | null>(null)
   const [loading, setLoading] = useState(false)
   const [menuLoading, setMenuLoading] = useState(false)
+
+  // Menu-level search, sort, veg-only filter, active sticky tab & per-base-dish variant selection
+  const [menuSearch, setMenuSearch] = useState('')
+  const [menuSort, setMenuSort] = useState<MenuSortOption>('recommended')
+  const [vegOnly, setVegOnly] = useState(false)
+  const [activeSectionSlug, setActiveSectionSlug] = useState<string>('')
+  const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({})
+
   const listReqRef = useRef(0)
   const menuReqRef = useRef(0)
+  const menuScrollRef = useRef<HTMLDivElement | null>(null)
+  const prevQueryRef = useRef(query)
 
   const loadRestaurants = async (overrideQuery?: string) => {
     const reqId = ++listReqRef.current
@@ -49,7 +86,6 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
     }
   }
 
-  const prevQueryRef = useRef(query)
   useEffect(() => {
     const queryChanged = prevQueryRef.current !== query
     prevQueryRef.current = query
@@ -68,6 +104,11 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
     setSelected(r)
     setDishes([])
     setExcludedCount(0)
+    setMenuSearch('')
+    setMenuSort('recommended')
+    setVegOnly(false)
+    setSelectedVariants({})
+    setActiveSectionSlug('')
     setMenuLoading(true)
     try {
       const res = await api.getMenu(r.id, true)
@@ -107,6 +148,57 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
     }
   }
 
+  const groupedDishes = useMemo(
+    () => groupDishesByBase(dishes, selected?.cuisine),
+    [dishes, selected?.cuisine],
+  )
+
+  const menuSections = useMemo(
+    () => buildMenuSections(groupedDishes, { search: menuSearch, vegOnly, sort: menuSort }),
+    [groupedDishes, menuSearch, vegOnly, menuSort],
+  )
+
+  useEffect(() => {
+    if (menuSections.length === 0) {
+      setActiveSectionSlug('')
+      return
+    }
+    if (!menuSections.some((s) => s.slug === activeSectionSlug)) {
+      setActiveSectionSlug(menuSections[0].slug)
+    }
+  }, [menuSections, activeSectionSlug])
+
+  // Allocate strictly unique image URLs across ALL visible dishes AND restaurant cards on one screen
+  const { dishImageMap, restaurantImageMap } = useMemo(() => {
+    const usedUrls = new Set<string>()
+    const dMap = new Map<string, string>()
+    const rMap = new Map<string, string>()
+
+    for (const sec of menuSections) {
+      for (const g of sec.dishes) {
+        const photoUrl = getBaseDishImageUrl(g.baseName)
+        const fallback = buildFoodSvgFallback(g.baseName, 'NO PHOTO • PLACEHOLDER')
+        dMap.set(g.baseKey, allocateUniqueImageUrl(photoUrl ? [photoUrl] : [], usedUrls, fallback))
+      }
+    }
+
+    for (const r of restaurants) {
+      const cands = getCuisineImageCandidates(r.cuisine, r.id)
+      const fallback = buildFoodSvgFallback(r.name, r.cuisine)
+      rMap.set(r.id, allocateUniqueImageUrl(cands, usedUrls, fallback))
+    }
+
+    return { dishImageMap: dMap, restaurantImageMap: rMap }
+  }, [menuSections, restaurants])
+
+  const scrollToSection = (slug: string) => {
+    setActiveSectionSlug(slug)
+    const el = document.getElementById(`menu-section-${slug}`)
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }
+
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-4 md:p-6">
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-steel pb-4">
@@ -123,6 +215,7 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
             onChange={(e) => {
               setCity(e.target.value)
               setSelected(null)
+              setDishes([])
             }}
             className="rounded-lg border border-steel bg-surface px-3 py-2 text-xs font-medium text-bone"
           >
@@ -150,7 +243,12 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
             </button>
           </div>
           <label className="tabular-mono flex items-center gap-1.5 rounded-lg border border-steel bg-surface px-3 py-2 text-[11px] font-medium text-bone-muted">
-            <input type="checkbox" checked={openOnly} onChange={(e) => setOpenOnly(e.target.checked)} className="accent-emeraldv" />
+            <input
+              type="checkbox"
+              checked={openOnly}
+              onChange={(e) => setOpenOnly(e.target.checked)}
+              className="accent-emeraldv"
+            />
             {t('openNow')}
           </label>
         </div>
@@ -201,16 +299,22 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
       )}
 
       <div className="grid gap-5 lg:grid-cols-5">
-        {/* Restaurant cards with dark-studio imagery & overlays */}
-        <div className="space-y-3 lg:col-span-2">
+        {/* Restaurant cards with dark-studio imagery & screen-unique photos */}
+        <div className="min-w-0 space-y-3 lg:col-span-2">
           {loading ? (
-            <div className="rounded-xl border border-steel bg-surface p-6 text-xs text-bone-dim">{t('loadingRestaurants')}</div>
+            <div className="rounded-xl border border-steel bg-surface p-6 text-xs text-bone-dim">
+              {t('loadingRestaurants')}
+            </div>
           ) : restaurants.length === 0 ? (
-            <div className="rounded-xl border border-steel bg-surface p-6 text-xs text-bone-dim">{t('noMatchingRestaurants')}</div>
+            <div className="rounded-xl border border-steel bg-surface p-6 text-xs text-bone-dim">
+              {t('noMatchingRestaurants')}
+            </div>
           ) : (
             restaurants.map((r) => {
               const isSelected = selected?.id === r.id
               const isClosed = !r.is_orderable_now
+              const cardSrc =
+                restaurantImageMap.get(r.id) || buildFoodSvgFallback(r.name, r.cuisine)
               return (
                 <button
                   key={r.id}
@@ -223,10 +327,12 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
                 >
                   <div className="relative h-28 w-full overflow-hidden bg-canvas">
                     <img
-                      src={getCuisineImage(r.cuisine, r.id)}
-                      alt={`${r.cuisine} — illustrative photo`}
+                      src={cardSrc}
+                      alt={`${r.name} (${r.cuisine}) — illustrative photo`}
+                      loading="lazy"
+                      decoding="async"
                       onError={(e) => {
-                        e.currentTarget.src = buildFoodSvgFallback(r.cuisine)
+                        e.currentTarget.src = buildFoodSvgFallback(r.name, r.cuisine)
                       }}
                       className={`h-full w-full object-cover transition duration-300 group-hover:scale-105 ${
                         isClosed ? 'grayscale brightness-50' : 'brightness-90'
@@ -270,7 +376,9 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
 
                     <div className="absolute bottom-2 left-2.5 right-2.5 flex items-end justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="truncate font-display text-base font-bold text-bone">{r.name}</div>
+                        <div className="truncate font-display text-base font-bold text-bone">
+                          {r.name}
+                        </div>
                         <div className="tabular-mono text-[10px] text-bone-muted">
                           {r.cuisine} • {r.open_hours}
                         </div>
@@ -289,16 +397,17 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
           )}
         </div>
 
-        {/* Menu Panel */}
-        <div className="lg:col-span-3">
+        {/* Menu Panel: controls + sticky section tabs + grouped base-dish cards */}
+        <div className="min-w-0 lg:col-span-3">
           {!selected ? (
             <div className="flex h-72 flex-col items-center justify-center rounded-2xl border border-dashed border-steel bg-surface/60 text-center text-xs text-bone-dim">
               <Utensils className="mb-2 h-8 w-8 text-steel" />
               {t('selectRestaurantHint')}
             </div>
           ) : (
-            <div className="rounded-2xl border border-steel bg-surface p-5 shadow-panel">
-              <div className="mb-4 flex flex-wrap items-start justify-between gap-2 border-b border-steel pb-3">
+            <div className="rounded-2xl border border-steel bg-surface p-4 shadow-panel sm:p-5">
+              {/* Restaurant header */}
+              <div className="mb-3 flex flex-wrap items-start justify-between gap-2 border-b border-steel pb-3">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="font-display text-2xl font-bold text-bone">{selected.name}</h2>
@@ -322,7 +431,66 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
                 )}
               </div>
 
-              <div className="max-h-[560px] space-y-2.5 overflow-y-auto pr-1 scrollbar-thin">
+              {/* Menu Search, Sort & Veg-only Controls */}
+              {!menuLoading && dishes.length > 0 && (
+                <div className="mb-3 flex flex-wrap items-center gap-2">
+                  <div className="flex min-w-[140px] flex-1 items-center rounded-lg border border-steel bg-canvas px-2.5">
+                    <Search className="h-3.5 w-3.5 shrink-0 text-bone-dim" />
+                    <input
+                      value={menuSearch}
+                      onChange={(e) => setMenuSearch(e.target.value)}
+                      placeholder="Search menu..."
+                      aria-label="Search menu"
+                      data-testid="menu-search-input"
+                      className="w-full bg-transparent px-2 py-1.5 text-xs text-bone outline-none placeholder:text-bone-dim"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-1.5 rounded-lg border border-steel bg-canvas px-2.5 py-1.5">
+                    <ArrowUpDown className="h-3 w-3 shrink-0 text-bone-dim" />
+                    <select
+                      value={menuSort}
+                      onChange={(e) => setMenuSort(e.target.value as MenuSortOption)}
+                      aria-label="Sort menu"
+                      data-testid="menu-sort-select"
+                      className="bg-transparent text-xs font-medium text-bone outline-none"
+                    >
+                      <option value="recommended" className="bg-surface text-bone">
+                        Recommended
+                      </option>
+                      <option value="price_asc" className="bg-surface text-bone">
+                        Price: Low → High
+                      </option>
+                      <option value="price_desc" className="bg-surface text-bone">
+                        Price: High → Low
+                      </option>
+                      <option value="rating_desc" className="bg-surface text-bone">
+                        Top Rated
+                      </option>
+                    </select>
+                  </div>
+
+                  <button
+                    type="button"
+                    aria-pressed={vegOnly}
+                    data-testid="menu-veg-only-btn"
+                    onClick={() => setVegOnly((prev) => !prev)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                      vegOnly
+                        ? 'border-emeraldv bg-emeraldv text-canvas'
+                        : 'border-steel bg-canvas text-bone-muted hover:border-emeraldv/60 hover:text-emeraldv'
+                    }`}
+                  >
+                    <Leaf className="h-3.5 w-3.5" /> Veg only
+                  </button>
+                </div>
+              )}
+
+              {/* Scrollable menu area with sticky section tabs */}
+              <div
+                ref={menuScrollRef}
+                className="max-h-[600px] overflow-y-auto pr-1 scrollbar-thin"
+              >
                 {menuLoading ? (
                   <div
                     data-testid="menu-loading-state"
@@ -334,85 +502,235 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
                   <div className="rounded-xl border border-steel bg-canvas/70 p-6 text-center text-xs text-bone-dim">
                     No dishes available for this restaurant.
                   </div>
-                ) : dishes.map((d) => (
+                ) : menuSections.length === 0 ? (
                   <div
-                    key={d.id}
-                    className={`flex items-start justify-between gap-3 rounded-xl border p-3 ${
-                      d.allowed_for_user
-                        ? 'border-steel bg-canvas/75'
-                        : 'border-crimsonv/40 bg-crimsonv-soft/40 opacity-85'
-                    }`}
+                    data-testid="menu-empty-filter"
+                    className="rounded-xl border border-steel bg-canvas/70 p-6 text-center text-xs text-bone-dim"
                   >
-                    <div className="flex gap-3">
-                      <div className="relative h-16 w-20 shrink-0 overflow-hidden rounded-lg border border-steel bg-canvas">
-                        <img
-                          src={getDishImage(d.name, selected.cuisine, d.id)}
-                          alt={`${d.name} — illustrative photo`}
-                          title="Illustrative photo"
-                          onError={(e) => {
-                            e.currentTarget.src = buildFoodSvgFallback(d.name)
-                          }}
-                          className={`h-full w-full object-cover ${!d.allowed_for_user ? 'grayscale brightness-50' : ''}`}
-                        />
-                        <span
-                          className={`tabular-mono absolute left-1 top-1 rounded px-1 py-0.5 text-[8px] font-bold ${
-                            d.veg_type === 'veg'
-                              ? 'bg-emeraldv text-canvas'
-                              : d.veg_type === 'egg'
-                                ? 'bg-hazard text-canvas'
-                                : 'bg-crimsonv text-bone'
-                          }`}
-                        >
-                          {d.veg_type === 'veg' ? 'VEG' : d.veg_type === 'egg' ? 'EGG' : 'NV'}
-                        </span>
-                      </div>
-                      <div>
-                        <div className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-bone">
-                          <span>{d.name}</span>
-                          {d.jain_friendly && (
-                            <span className="industrial-stamp rounded border border-emeraldv/50 bg-emeraldv-soft px-1.5 py-0.5 text-[9px] font-semibold text-emeraldv">
-                              Jain
-                            </span>
-                          )}
-                          {d.is_ambiguous_name && (
-                            <span className="industrial-stamp rounded border border-steel bg-surface-raised px-1.5 py-0.5 text-[9px] font-semibold text-bone-muted">
-                              Variant
-                            </span>
-                          )}
-                          {!d.allergens_known && (
-                            <span className="hazard-hatch industrial-stamp inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[9px] font-bold text-hazard">
-                              <AlertTriangle className="h-2.5 w-2.5" /> UNKNOWN ALLERGEN
-                            </span>
-                          )}
-                        </div>
-                        <div className="tabular-mono mt-1 flex flex-wrap items-center gap-2.5 text-[11px] text-bone-muted">
-                          <span className="font-bold text-bone">₹{d.price}</span>
-                          <span>{d.prep_minutes}m</span>
-                          <span className="inline-flex items-center gap-0.5">
-                            <Flame className="h-3 w-3 text-molten" /> {d.spice_level}/5
-                          </span>
-                          <span>
-                            {d.allergens_known ? `Allergens: ${d.allergens.join(', ') || 'none'}` : 'Allergens: UNKNOWN'}
-                          </span>
-                        </div>
-                        {!d.allowed_for_user ? (
-                          <p className="mt-1 text-[11px] font-medium text-crimsonv">{d.safety_reason}</p>
-                        ) : !selected.is_orderable_now ? (
-                          <p className="mt-1 text-[11px] font-medium text-hazard">
-                            Restaurant closed — {selected.open_status_reason}
-                          </p>
-                        ) : null}
-                      </div>
-                    </div>
-                    <button
-                      disabled={!d.allowed_for_user || !selected.is_orderable_now}
-                      onClick={() => handleAdd(d)}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-molten px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.06em] text-canvas hover:bg-molten-dark disabled:cursor-not-allowed disabled:bg-steel disabled:text-bone-dim"
-                    >
-                      <Plus className="h-3.5 w-3.5" /> {t('add')}
-                    </button>
+                    No menu items match your current filter.
                   </div>
-                ))}
+                ) : (
+                  <>
+                    {/* Sticky Section Tabs (only non-empty sections rendered) */}
+                    <div
+                      role="tablist"
+                      aria-label="Menu sections"
+                      data-testid="menu-sticky-tabs"
+                      className="sticky top-0 z-10 -mx-1 mb-3 flex gap-1.5 overflow-x-auto border-b border-steel bg-surface/95 px-1 pb-2.5 pt-1 backdrop-blur scrollbar-thin"
+                    >
+                      {menuSections.map((sec) => {
+                        const isActive = sec.slug === activeSectionSlug
+                        return (
+                          <button
+                            key={sec.slug}
+                            type="button"
+                            role="tab"
+                            aria-selected={isActive}
+                            data-testid={`menu-tab-${sec.slug}`}
+                            onClick={() => scrollToSection(sec.slug)}
+                            className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                              isActive
+                                ? 'border-molten bg-molten text-canvas'
+                                : 'border-steel bg-canvas text-bone-muted hover:border-bone-dim hover:text-bone'
+                            }`}
+                          >
+                            {sec.section}{' '}
+                            <span className="tabular-mono opacity-75">({sec.dishes.length})</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+
+                    {/* Menu Sections */}
+                    <div className="space-y-5">
+                      {menuSections.map((sec) => (
+                        <section
+                          key={sec.slug}
+                          id={`menu-section-${sec.slug}`}
+                          data-testid={`menu-section-${sec.slug}`}
+                          className="scroll-mt-12 space-y-2.5"
+                        >
+                          <h3 className="flex items-center justify-between font-display text-base font-bold text-bone">
+                            <span>{sec.section}</span>
+                            <span className="tabular-mono text-[10px] font-medium text-bone-dim">
+                              {sec.dishes.length}{' '}
+                              {sec.dishes.length === 1 ? 'dish' : 'dishes'}
+                            </span>
+                          </h3>
+
+                          {sec.dishes.map((g) => {
+                            const chosenId = selectedVariants[g.baseKey] || g.defaultDishId
+                            const activeVariant =
+                              g.variants.find((v) => v.dish.id === chosenId) || g.variants[0]
+                            const d = activeVariant.dish
+                            const dishImg =
+                              dishImageMap.get(g.baseKey) ||
+                              buildFoodSvgFallback(g.baseName, 'NO PHOTO • PLACEHOLDER')
+                            const blockedByClosed = d.allowed_for_user && !selected.is_orderable_now
+
+                            return (
+                              <article
+                                key={g.baseKey}
+                                data-testid={`dish-card-${g.baseKey}`}
+                                data-active-dish-id={d.id}
+                                className={`flex flex-col gap-3 rounded-xl border p-3 sm:flex-row sm:items-start sm:justify-between ${
+                                  d.allowed_for_user
+                                    ? 'border-steel bg-canvas/75'
+                                    : 'border-crimsonv/40 bg-crimsonv-soft/40 opacity-90'
+                                }`}
+                              >
+                                <div className="flex min-w-0 flex-1 gap-3">
+                                  <div className="relative h-20 w-24 shrink-0 overflow-hidden rounded-lg border border-steel bg-canvas">
+                                    <img
+                                      src={dishImg}
+                                      alt={`${g.baseName} — illustrative photo`}
+                                      loading="lazy"
+                                      decoding="async"
+                                      onError={(e) => {
+                                        e.currentTarget.src = buildFoodSvgFallback(
+                                          g.baseName,
+                                          'NO PHOTO • PLACEHOLDER',
+                                        )
+                                      }}
+                                      className={`h-full w-full object-cover ${
+                                        !d.allowed_for_user ? 'grayscale brightness-50' : ''
+                                      }`}
+                                    />
+                                    <span
+                                      aria-label={d.veg_type}
+                                      className={`tabular-mono absolute left-1 top-1 rounded px-1 py-0.5 text-[8px] font-bold ${
+                                        d.veg_type === 'veg'
+                                          ? 'bg-emeraldv text-canvas'
+                                          : d.veg_type === 'egg'
+                                            ? 'bg-hazard text-canvas'
+                                            : 'bg-crimsonv text-bone'
+                                      }`}
+                                    >
+                                      {d.veg_type === 'veg'
+                                        ? 'VEG'
+                                        : d.veg_type === 'egg'
+                                          ? 'EGG'
+                                          : 'NV'}
+                                    </span>
+                                  </div>
+
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-bone">
+                                      <span>{g.baseName}</span>
+                                      {d.jain_friendly && (
+                                        <span className="industrial-stamp rounded border border-emeraldv/50 bg-emeraldv-soft px-1.5 py-0.5 text-[9px] font-semibold text-emeraldv">
+                                          Jain
+                                        </span>
+                                      )}
+                                      {!d.allergens_known && (
+                                        <span className="hazard-hatch industrial-stamp inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[9px] font-bold text-hazard">
+                                          <AlertTriangle className="h-2.5 w-2.5" /> UNKNOWN
+                                          ALLERGEN
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    <div className="tabular-mono mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-bone-muted">
+                                      <span
+                                        data-testid={`dish-price-${g.baseKey}`}
+                                        className="font-bold text-bone"
+                                      >
+                                        ₹{d.price}
+                                      </span>
+                                      <span
+                                        data-testid={`dish-rating-${g.baseKey}`}
+                                        className="inline-flex items-center gap-0.5 text-bone"
+                                      >
+                                        <Star className="h-3 w-3 fill-molten text-molten" />{' '}
+                                        {d.rating}
+                                      </span>
+                                      <span>{d.prep_minutes}m</span>
+                                      <span className="inline-flex items-center gap-0.5">
+                                        <Flame className="h-3 w-3 text-molten" /> {d.spice_level}/5
+                                      </span>
+                                      <span>
+                                        {d.allergens_known
+                                          ? `Allergens: ${d.allergens.join(', ') || 'none'}`
+                                          : 'Allergens: UNKNOWN'}
+                                      </span>
+                                    </div>
+
+                                    {/* Selectable Variant Options */}
+                                    {g.variants.length > 1 && (
+                                      <div
+                                        role="radiogroup"
+                                        aria-label={`Options for ${g.baseName}`}
+                                        className="mt-2 flex flex-wrap gap-1.5"
+                                      >
+                                        {g.variants.map((v) => {
+                                          const isChosen = v.dish.id === d.id
+                                          return (
+                                            <button
+                                              key={v.dish.id}
+                                              type="button"
+                                              role="radio"
+                                              aria-checked={isChosen}
+                                              data-testid={`variant-${g.baseKey}-${v.dish.id}`}
+                                              onClick={() =>
+                                                setSelectedVariants((prev) => ({
+                                                  ...prev,
+                                                  [g.baseKey]: v.dish.id,
+                                                }))
+                                              }
+                                              className={`tabular-mono inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold transition ${
+                                                isChosen
+                                                  ? 'border-molten bg-molten-soft text-bone'
+                                                  : v.dish.allowed_for_user
+                                                    ? 'border-steel bg-surface text-bone-muted hover:border-bone-dim hover:text-bone'
+                                                    : 'border-crimsonv/40 bg-crimsonv-soft/40 text-crimsonv/90 hover:border-crimsonv'
+                                              }`}
+                                            >
+                                              <span>{v.label}</span>
+                                              <span className="opacity-80">₹{v.dish.price}</span>
+                                              {!v.dish.allowed_for_user && (
+                                                <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                                              )}
+                                            </button>
+                                          )
+                                        })}
+                                      </div>
+                                    )}
+
+                                    {!d.allowed_for_user ? (
+                                      <p
+                                        data-testid={`dish-blocked-reason-${g.baseKey}`}
+                                        className="mt-1.5 text-[11px] font-medium text-crimsonv"
+                                      >
+                                        {d.safety_reason}
+                                      </p>
+                                    ) : blockedByClosed ? (
+                                      <p
+                                        data-testid={`dish-blocked-reason-${g.baseKey}`}
+                                        className="mt-1.5 text-[11px] font-medium text-hazard"
+                                      >
+                                        Restaurant closed — {selected.open_status_reason}
+                                      </p>
+                                    ) : null}
+                                  </div>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  disabled={!d.allowed_for_user || !selected.is_orderable_now}
+                                  onClick={() => handleAdd(d)}
+                                  data-testid={`dish-add-${g.baseKey}`}
+                                  className="inline-flex w-full shrink-0 items-center justify-center gap-1 rounded-lg bg-molten px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.06em] text-canvas hover:bg-molten-dark disabled:cursor-not-allowed disabled:bg-steel disabled:text-bone-dim sm:w-auto"
+                                >
+                                  <Plus className="h-3.5 w-3.5" /> {t('add')}
+                                </button>
+                              </article>
+                            )
+                          })}
+                        </section>
+                      ))}
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           )}

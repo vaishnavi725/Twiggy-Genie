@@ -18,7 +18,7 @@ export default defineConfig({
     root: __dirname,
     environment: 'jsdom',
     globals: true,
-    include: ['src/**/*.test.{ts,tsx}'],
+    include: ['src/**/*.test.{ts,tsx,mjs}'],
     exclude: ['node_modules', 'dist', 'e2e'],
   },
 })
