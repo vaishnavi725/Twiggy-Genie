@@ -320,6 +320,14 @@ export function AuthPage({ onAuthenticated }: Props) {
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate text-sm font-semibold text-[#1F1A17] group-hover:text-[#D94A14]">
                           {acct.name}
+                          {isThisLoading && (
+                            <span
+                              data-testid={`demo-loading-${acct.id}`}
+                              className="ml-2 text-[11px] font-medium text-[#D94A14]"
+                            >
+                              {t('signingIn')}
+                            </span>
+                          )}
                         </span>
                         <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-medium text-[#6B5E55]">
                           <MapPin className="h-3 w-3 text-[#F25C22]" /> {acct.city}
