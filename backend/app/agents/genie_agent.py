@@ -611,6 +611,7 @@ class GenieAgent:
                     res = order_agent.replace_last_item(
                         user_id=uid,
                         max_spice_delta=ext.spice_preference == "mild",
+                        target_query=ext.replace_target,
                     )
                 else:
                     res = order_agent.update_quantity(uid, ext.quantity or 2, lang=lang)

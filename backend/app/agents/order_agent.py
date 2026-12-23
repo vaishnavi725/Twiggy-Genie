@@ -185,6 +185,7 @@ class OrderAgent:
         *,
         user_id: str,
         max_spice_delta: bool,
+        target_query: str | None = None,
     ) -> OrderAgentResult:
         t0 = time.perf_counter()
         cart = self.mcp.call("view_cart")
@@ -198,23 +199,85 @@ class OrderAgent:
                 tool_calls=[{"tool": "view_cart", "agent": "Order Agent", "args": {}, "ok": True, "summary": "Cart empty"}],
                 agent_steps=[self._step("Order Agent", "Cannot replace on empty cart.", status="blocked", start=t0)],
             )
-        target = items[-1]
+
+        # Match the specific requested item `X` instead of blindly modifying items[-1]
+        if target_query:
+            q_norm = " ".join(target_query.lower().split())
+            # Strip generic trailing filler words if present
+            if q_norm in ("it", "this", "that", "last", "last item"):
+                target = items[-1]
+            else:
+                matches = [it for it in items if q_norm in it["name"].lower()]
+                if not matches:
+                    item_names = ", ".join(it["name"] for it in items)
+                    return OrderAgentResult(
+                        ok=False,
+                        reply=(
+                            f"I couldn't find '{target_query}' in your cart. "
+                            f"Your cart currently has: {item_names}. Which item would you like to swap?"
+                        ),
+                        action_taken="clarify",
+                        asked_clarifying_question=True,
+                        tool_calls=[{"tool": "view_cart", "agent": "Order Agent", "args": {}, "ok": True, "summary": f"No match for '{target_query}'"}],
+                        agent_steps=[self._step("Order Agent", f"Target '{target_query}' not in cart; asked user.", status="blocked", start=t0)],
+                    )
+                if len(matches) > 1:
+                    names = ", ".join(f"{it['name']} (spice {it['spice_level']}/5)" for it in matches)
+                    return OrderAgentResult(
+                        ok=False,
+                        reply=f"More than one item in your cart matches '{target_query}': {names}. Which one should I swap?",
+                        action_taken="clarify",
+                        asked_clarifying_question=True,
+                        tool_calls=[{"tool": "view_cart", "agent": "Order Agent", "args": {}, "ok": True, "summary": f"Ambiguous match ({len(matches)}) for '{target_query}'"}],
+                        agent_steps=[self._step("Order Agent", f"Ambiguous target '{target_query}'; asked user.", status="blocked", start=t0)],
+                    )
+                target = matches[0]
+        else:
+            target = items[-1]
+
         rid = cart.get("restaurant_id") or ""
-        max_spice = max(0, int(target["spice_level"]) - 1) if max_spice_delta else None
+        target_spice = int(target["spice_level"])
+        if max_spice_delta and target_spice <= 0:
+            return OrderAgentResult(
+                ok=False,
+                reply=(
+                    f"**{target['name']}** is already at spice level 0/5 — there is no lower-spice option. "
+                    "Would you like to keep it or swap it for something else?"
+                ),
+                action_taken="replace_none",
+                asked_clarifying_question=True,
+                tool_calls=[{"tool": "view_cart", "agent": "Order Agent", "args": {}, "ok": True, "summary": f"Target {target['name']} already 0/5 spice"}],
+                agent_steps=[self._step("Order Agent", "Already at minimum spice (0/5); asked user.", status="blocked", start=t0)],
+            )
+
+        max_spice = target_spice - 1 if max_spice_delta else None
         menu_res = self.mcp.call("get_menu", restaurant_id=rid, max_spice=max_spice)
         dishes = menu_res.get("dishes", []) if menu_res.get("ok") else []
-        candidates = [d for d in dishes if d["id"] != target["dish_id"] and d.get("allowed_for_user")]
+        candidates = [
+            d
+            for d in dishes
+            if d["id"] != target["dish_id"]
+            and d.get("allowed_for_user")
+            and (not max_spice_delta or int(d["spice_level"]) < target_spice)
+        ]
         tool_calls = [
-            {"tool": "view_cart", "agent": "Order Agent", "args": {}, "ok": True, "summary": f"Target: {target['name']}"},
+            {"tool": "view_cart", "agent": "Order Agent", "args": {}, "ok": True, "summary": f"Target: {target['name']} ({target_spice}/5)"},
             {"tool": "get_menu", "agent": "Search Agent", "args": {"restaurant_id": rid, "max_spice": max_spice}, "ok": bool(menu_res.get("ok")), "summary": f"Found {len(candidates)} safe replacement(s)"},
         ]
         if not candidates:
+            reason = (
+                f"There are no safe dishes at {cart.get('restaurant_name')} strictly less spicy than "
+                f"**{target['name']}** ({target_spice}/5). Would you like to keep it or try another restaurant?"
+                if max_spice_delta
+                else f"I couldn't find another safe replacement dish matching your request at {cart.get('restaurant_name')}."
+            )
             return OrderAgentResult(
                 ok=False,
-                reply=f"I couldn't find another safe replacement dish matching your request at {cart.get('restaurant_name')}.",
+                reply=reason,
                 action_taken="replace_none",
+                asked_clarifying_question=True,
                 tool_calls=tool_calls,
-                agent_steps=[self._step("Order Agent", "No safe replacement dish available.", status="blocked", start=t0)],
+                agent_steps=[self._step("Order Agent", "No strictly milder safe replacement available; cart unchanged.", status="blocked", start=t0)],
             )
         pick = sorted(candidates, key=lambda d: (d["spice_level"], -d["rating"], d["price"]))[0]
 
@@ -239,18 +302,19 @@ class OrderAgent:
                 "agent": "Order Agent",
                 "args": {"dish_id": pick["id"], "quantity": int(target["quantity"])},
                 "ok": bool(add_res.get("ok")),
-                "summary": f"Swapped {target['name']} -> {pick['name']}",
+                "summary": f"Swapped {target['name']} ({target_spice}/5) -> {pick['name']} ({pick['spice_level']}/5)",
             }
         )
         return OrderAgentResult(
             ok=bool(add_res.get("ok")),
             reply=(
-                f"Replaced **{target['name']}** with **{pick['name']}** (spice {pick['spice_level']}/5, ₹{pick['price']}). "
+                f"Swapped **{target['name']}** ({target_spice}/5) with **{pick['name']}** "
+                f"(spice {pick['spice_level']}/5, ₹{pick['price']}). All other cart items are unchanged. "
                 "Would you like me to prepare an updated order preview?"
             ),
             action_taken="cart_replaced",
             tool_calls=tool_calls,
-            agent_steps=[gate_step, self._step("Order Agent", f"Replaced with {pick['name']} via MCP add_to_cart.", start=t0)],
+            agent_steps=[gate_step, self._step("Order Agent", f"Replaced only {target['name']} with {pick['name']}.", start=t0)],
         )
 
     def _check_cart_restaurant_conflict(

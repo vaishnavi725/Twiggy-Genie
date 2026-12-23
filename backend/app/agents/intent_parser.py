@@ -265,8 +265,17 @@ def parse_request_constraints(
             c.order_id_hint = m.group(1)
         return c
 
-    # Replace item intent
-    if re.search(r"\b(replace|swap)\b", low):
+    # Replace / swap item intent (extract target dish X cleanly!)
+    m_swap = re.search(
+        r"\b(?:replace|swap)\s+(?:the\s+|my\s+)?(.+?)\s+(?:for|with|to)\s+(.+)$",
+        low,
+    )
+    if m_swap:
+        c.intent = "cart_modify"
+        c.replace_action = True
+        raw_target = re.sub(r"\b(?:item|dish|one|please)\b", "", m_swap.group(1)).strip(" ,.")
+        c.replace_target = raw_target or None
+    elif re.search(r"\b(replace|swap)\b", low):
         c.intent = "cart_modify"
         c.replace_action = True
 
@@ -308,7 +317,7 @@ def parse_request_constraints(
         c.max_delivery_minutes = ml.max_delivery_minutes
 
     # Spice preference (soft)
-    if re.search(r"\bless\s+spicy|\bmild|\blight\b|\bnot\s+spicy|\bno\s+spice\b", low):
+    if re.search(r"\bless\s+spicy|\bmilder|\bmild|\blight\b|\bnot\s+(?:as\s+)?spicy|\blower\s+spice|\bno\s+spice\b", low):
         c.spice_preference = "mild"
         c.wants_light = "light" in low
     elif re.search(r"\bvery\s+spicy|\bextra\s+spicy|\bspicy|\bhot\b|\bmasaledar\b", low):
