@@ -179,10 +179,17 @@ class CartService:
         existing_items = self.carts.get_items(cart.id)
         if cart.restaurant_id and cart.restaurant_id != rest.id and existing_items:
             if not replace_restaurant:
+                current_rest = self.catalog.get_restaurant(cart.restaurant_id)
+                current_name = current_rest.name if current_rest else "another restaurant"
                 raise ConflictError(
                     "DIFFERENT_RESTAURANT",
-                    f"Your cart has items from {cart.restaurant_id}. Clear cart or pass replace_restaurant=true to order from {rest.id}.",
-                    details={"current_restaurant_id": cart.restaurant_id, "requested_restaurant_id": rest.id},
+                    f"Your cart already has items from {current_name}. Clear or replace your cart to order from {rest.name}.",
+                    details={
+                        "current_restaurant_id": cart.restaurant_id,
+                        "current_restaurant_name": current_name,
+                        "requested_restaurant_id": rest.id,
+                        "requested_restaurant_name": rest.name,
+                    },
                 )
             self.carts.clear_items(cart)
 
