@@ -24,6 +24,7 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
   const [toast, setToast] = useState('')
   const [replacePrompt, setReplacePrompt] = useState<{ dish: Dish; restaurantName: string; message: string } | null>(null)
   const [loading, setLoading] = useState(false)
+  const [menuLoading, setMenuLoading] = useState(false)
   const listReqRef = useRef(0)
   const menuReqRef = useRef(0)
 
@@ -55,6 +56,9 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
   const openMenu = async (r: Restaurant) => {
     const reqId = ++menuReqRef.current
     setSelected(r)
+    setDishes([])
+    setExcludedCount(0)
+    setMenuLoading(true)
     try {
       const res = await api.getMenu(r.id, true)
       if (reqId !== menuReqRef.current) return
@@ -63,6 +67,8 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
     } catch (e) {
       if (reqId !== menuReqRef.current) return
       setToast(e instanceof Error ? e.message : 'Failed to load menu')
+    } finally {
+      if (reqId === menuReqRef.current) setMenuLoading(false)
     }
   }
 
@@ -298,7 +304,18 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
               </div>
 
               <div className="max-h-[560px] space-y-2.5 overflow-y-auto pr-1 scrollbar-thin">
-                {dishes.map((d) => (
+                {menuLoading ? (
+                  <div
+                    data-testid="menu-loading-state"
+                    className="rounded-xl border border-steel bg-canvas/70 p-6 text-center text-xs text-bone-dim"
+                  >
+                    Loading menu & running safety checks...
+                  </div>
+                ) : dishes.length === 0 ? (
+                  <div className="rounded-xl border border-steel bg-canvas/70 p-6 text-center text-xs text-bone-dim">
+                    No dishes available for this restaurant.
+                  </div>
+                ) : dishes.map((d) => (
                   <div
                     key={d.id}
                     className={`flex items-start justify-between gap-3 rounded-xl border p-3 ${

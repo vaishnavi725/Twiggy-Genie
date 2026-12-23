@@ -76,6 +76,13 @@ describe('BP-02 DiscoverPage race condition', () => {
     expect(illBadge.parentElement).not.toBe(etaBadge.parentElement)
     expect(illBadge.parentElement?.className).toContain('top-2.5')
 
+    // BP-09: Clicking a restaurant displays a clear menu loading indicator instead of blank space
+    vi.spyOn(api, 'getMenu').mockReturnValue(new Promise(() => {}) as ReturnType<typeof api.getMenu>)
+    fireEvent.click(screen.getByText('Sweet Express 40'))
+    await waitFor(() => {
+      expect(screen.getByTestId('menu-loading-state')).toBeInTheDocument()
+    })
+
     vi.restoreAllMocks()
   })
 })
