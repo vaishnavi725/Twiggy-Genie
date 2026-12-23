@@ -129,6 +129,44 @@ _LANG_RULES: dict[str, dict[str, object]] = {
         "ambiguous_diet": re.compile(r"விரதம்|உபவாசம்|சாத்வீகம்|\b(viratham|upavasam|satvik)\b", re.I),
         "allergy_word": re.compile(r"ஒவ்வாமை|அலர்ஜி|allergy|allergic", re.I),
     },
+    "te": {
+        "script": re.compile(r"[\u0C00-\u0C7F]"),
+        "roman_markers": re.compile(
+            r"\b(naaku|kavali|kaavali|vaddu|oddu|lopu|lopala|roopayalu|rupayalu|nimisham|nimishalu|"
+            r"shakaharam|saakaharam|verusenaga|palli|kaaram|avunu|sare|raddu|choopinchu|"
+            r"paalu|godhuma|guddu|royyalu|jeedipappu|badam|upavasam)\b",
+            re.I,
+        ),
+        "diet": [
+            (re.compile(r"జైన్|\bjain\b", re.I), "jain"),
+            (re.compile(r"మాంసాహారం|నాన్[\s-]?వెజ్|\bnon[\s-]?veg\b|\bmamsaharam\b", re.I), "nonveg"),
+            (re.compile(r"గుడ్డు[\s-]?ఆహారం|ఎగ్గేటేరియన్|\beggetarian\b", re.I), "eggetarian"),
+            (re.compile(r"శాఖాహారం|శాకాహారం|శాకాహార|వెజ్|\bshakaharam\b|\bsaakaharam\b|\bveg\b|\bvegetarian\b", re.I), "veg"),
+        ],
+        "allergens": [
+            (re.compile(r"వేరుశెనగ|వేరుశనగ|పల్లీ|పల్లీలు|\bverusenaga\b|\bpalli\b|\bpeanuts?\b", re.I), "peanut"),
+            (re.compile(r"పాలు|డైరీ|\bpaalu\b|\bdairy\b|\bmilk\b", re.I), "dairy"),
+            (re.compile(r"గోధుమ|గ్లూటెన్|\bgodhuma\b|\bgluten\b|\bwheat\b", re.I), "gluten"),
+            (re.compile(r"సోయా|\bsoya?\b", re.I), "soy"),
+            (re.compile(r"గుడ్డు|గుడ్లు|\bguddu\b|\beggs?\b", re.I), "egg"),
+            (re.compile(r"రొయ్యలు|షెల్[\s-]?ఫిష్|\broyyalu\b|\bshellfish\b|\bprawns?\b", re.I), "shellfish"),
+            (re.compile(r"బాదం|జీడిపప్పు|వాల్నట్|\bjeedipappu\b|\bnuts?\b|\btree\s*nuts?\b", re.I), "tree_nut"),
+        ],
+        "negation": re.compile(r"వద్దు|కాదు|లేకుండా|అలర్జీ|తప్ప|\b(vaddu|oddu|kadu|lekunda|allergy|allergic|no|without|free|avoid)\b", re.I),
+        "budget": re.compile(r"(?:₹|rs\.?|inr|రూపాయలు|రూ\.?|roopayalu|rupayalu|rupees?)?\s*(\d{2,6})\s*(?:₹|rs\.?|inr|రూపాయలు|రూ\.?|roopayalu|rupayalu|rupees?)?\s*(?:లోపు|లోపల|క్రింద|lopu|lopala|under|below|max)?", re.I),
+        "budget_ctx": re.compile(r"₹|rs\.?|inr|రూపాయలు|రూ\.?|roopayalu|rupayalu|rupees?|లోపు|బడ్జెట్|lopu|budget|under|below|max", re.I),
+        "eta": re.compile(r"(\d{1,3})\s*(?:నిమిష\S*|nimish\w*|min|mins|minutes?)(?:[\s,!?.]|$)", re.I),
+        "spicy": re.compile(r"కారం|కారంగా|మసాలా|\bkaaram\b|\bkaram\b|\bspicy\b|\bhot\b", re.I),
+        "mild": re.compile(r"తేలిక|తక్కువ\s*కారం|సప్పగా|\bmild\b|\blight\b", re.I),
+        "confirm_yes": re.compile(r"^(అవును|సరే|ఖచ్చితంగా|ఆర్డర్\s*చేయండి|ఆర్డర్\s*చేయి|avunu|sare|order\s+chey)(?:[\s,!?.]|$)", re.I),
+        "confirm_no": re.compile(r"^(వద్దు|కాదు|ఆపండి|vaddu|oddu|kadu)(?:[\s,!?.]|$)", re.I),
+        "cart_view": re.compile(r"కార్ట్\s*(చూపించు|చూడు)|\bcart\s+(choopinchu|choodu)\b", re.I),
+        "cart_remove": re.compile(r"చివరి\s*(ఐటెమ్|వంటకం)?\s*తొలగించు|\blast\s*(item)?\s*teesi\b", re.I),
+        "cancel_order": re.compile(r"ఆర్డర్\s*రద్దు|రద్దు\s*చేయండి|రద్దు\s*చేయి|\b(order\s+)?raddu\s*(chey|cheyandi)?\b|\bcancel\b", re.I),
+        "track_order": re.compile(r"ఆర్డర్\s*(ఎక్కడ|స్థితి|ట్రాక్)|\border\s*(ekkada|status|track)\b", re.I),
+        "ambiguous_diet": re.compile(r"ఉపవాసం|సాత్విక|\b(upavasam|satvik)\b", re.I),
+        "allergy_word": re.compile(r"అలర్జీ|allergy|allergic", re.I),
+    },
 }
 
 
@@ -161,14 +199,24 @@ def detect_language(text: str, explicit_lang: str | None = None) -> str:
             return "mr" if "mr" in _LANG_RULES else "hi"
         return "hi"
 
-    # Romanized mixed-language markers (check active tables)
+    # Romanized mixed-language markers: pick language with highest marker count
+    # (ties broken in favor of explicit UI selection) so shared words like "kaaram"
+    # or "shakahari" never misclassify Tenglish as Tanglish or Marathish as Hinglish.
+    best_lang: str | None = None
+    best_hits = 0
+    explicit_norm = explicit_lang.lower()[:2] if explicit_lang else None
     for code, rules in _LANG_RULES.items():
         pat = rules.get("roman_markers")
-        if isinstance(pat, re.Pattern) and pat.search(cleaned):
-            return code
+        if isinstance(pat, re.Pattern):
+            hits = len(pat.findall(cleaned))
+            if hits > best_hits or (hits > 0 and hits == best_hits and code == explicit_norm):
+                best_hits = hits
+                best_lang = code
+    if best_lang:
+        return best_lang
 
-    if explicit_lang and explicit_lang.lower()[:2] in SUPPORTED_LANGUAGES:
-        return explicit_lang.lower()[:2]
+    if explicit_norm in SUPPORTED_LANGUAGES:
+        return explicit_norm
     return "en"
 
 
