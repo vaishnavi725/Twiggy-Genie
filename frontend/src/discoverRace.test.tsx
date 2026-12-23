@@ -70,6 +70,12 @@ describe('BP-02 DiscoverPage race condition', () => {
       expect(screen.queryByText('No matching restaurants.')).not.toBeInTheDocument()
     })
 
+    // BP-06: Illustrative and ETA badges must NOT share the same bottom-right container
+    const illBadge = screen.getByTestId('illustrative-badge-R040')
+    const etaBadge = screen.getByTestId('eta-badge-R040')
+    expect(illBadge.parentElement).not.toBe(etaBadge.parentElement)
+    expect(illBadge.parentElement?.className).toContain('top-2.5')
+
     vi.restoreAllMocks()
   })
 })

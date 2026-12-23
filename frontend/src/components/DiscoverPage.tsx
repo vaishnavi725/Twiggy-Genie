@@ -231,12 +231,17 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
                       )}
                     </div>
 
-                    <span className="tabular-mono absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded border border-steel bg-canvas/85 px-1.5 py-0.5 text-[11px] font-semibold text-bone">
-                      <Star className="h-3 w-3 fill-molten text-molten" /> {r.rating}
-                    </span>
-                    <span className="tabular-mono absolute bottom-2 right-2.5 rounded bg-canvas/80 px-1.5 py-0.5 text-[8px] uppercase tracking-[0.06em] text-bone-dim">
-                      Illustrative
-                    </span>
+                    <div className="absolute right-2.5 top-2.5 flex flex-col items-end gap-1">
+                      <span className="tabular-mono inline-flex items-center gap-1 rounded border border-steel bg-canvas/85 px-1.5 py-0.5 text-[11px] font-semibold text-bone">
+                        <Star className="h-3 w-3 fill-molten text-molten" /> {r.rating}
+                      </span>
+                      <span
+                        data-testid={`illustrative-badge-${r.id}`}
+                        className="tabular-mono rounded bg-canvas/80 px-1.5 py-0.5 text-[8px] uppercase tracking-[0.06em] text-bone-dim"
+                      >
+                        {t('illustrative')}
+                      </span>
+                    </div>
 
                     <div className="absolute bottom-2 left-2.5 right-2.5 flex items-end justify-between gap-2">
                       <div className="min-w-0">
@@ -245,7 +250,10 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
                           {r.cuisine} • {r.open_hours}
                         </div>
                       </div>
-                      <span className="tabular-mono shrink-0 text-[10px] font-semibold text-emeraldv">
+                      <span
+                        data-testid={`eta-badge-${r.id}`}
+                        className="tabular-mono shrink-0 text-[10px] font-semibold text-emeraldv"
+                      >
                         <Clock className="mr-0.5 inline h-3 w-3" />~{r.eta_minutes}m
                       </span>
                     </div>
