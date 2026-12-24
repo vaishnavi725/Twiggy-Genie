@@ -4,34 +4,34 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Obsidian & Saffron industrial color system
-        canvas: '#0E1012',
+        // Warm porcelain & tangerine food-delivery identity for Twiggy Genie
+        canvas: '#FFFBF5',
         surface: {
-          DEFAULT: '#171A1F',
-          raised: '#1E2229',
+          DEFAULT: '#FFFFFF',
+          raised: '#F5EFE6',
         },
-        steel: '#2A2F38',
+        steel: '#E7DDD0',
         bone: {
-          DEFAULT: '#F2F4F7',
-          muted: '#B3BAC5',
-          dim: '#7A8392',
+          DEFAULT: '#1F1812',
+          muted: '#5C5046',
+          dim: '#837568',
         },
         molten: {
-          DEFAULT: '#FF5C1A',
-          dark: '#D9460B',
-          soft: 'rgba(255, 92, 26, 0.14)',
+          DEFAULT: '#EA580C',
+          dark: '#C2410C',
+          soft: '#FFF1E6',
         },
         emeraldv: {
-          DEFAULT: '#00D084',
-          soft: 'rgba(0, 208, 132, 0.14)',
+          DEFAULT: '#15803D',
+          soft: '#ECFDF3',
         },
         hazard: {
-          DEFAULT: '#FFB020',
-          soft: 'rgba(255, 176, 32, 0.14)',
+          DEFAULT: '#B45309',
+          soft: '#FFFBEB',
         },
         crimsonv: {
-          DEFAULT: '#FF3B5C',
-          soft: 'rgba(255, 59, 92, 0.14)',
+          DEFAULT: '#BE123C',
+          soft: '#FFF1F2',
         },
       },
       fontFamily: {
@@ -66,9 +66,10 @@ export default {
         ],
       },
       boxShadow: {
-        core: '0 24px 60px -24px rgba(255, 92, 26, 0.25), 0 0 0 1px rgba(42, 47, 56, 0.9)',
-        panel: '0 8px 30px -16px rgba(0, 0, 0, 0.65)',
-        emeraldglow: '0 0 16px -4px rgba(0, 208, 132, 0.5)',
+        core: '0 18px 40px -20px rgba(234, 88, 12, 0.35), 0 0 0 1px rgba(231, 221, 208, 0.9)',
+        panel: '0 8px 24px -14px rgba(31, 24, 18, 0.14), 0 1px 2px rgba(31, 24, 18, 0.04)',
+        emeraldglow: '0 6px 18px -10px rgba(21, 128, 61, 0.35)',
+        fab: '0 12px 28px -8px rgba(234, 88, 12, 0.5)',
       },
     },
   },

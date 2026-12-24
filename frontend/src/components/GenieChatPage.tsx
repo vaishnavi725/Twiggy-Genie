@@ -18,6 +18,7 @@ import { api } from '../lib/api'
 import { useI18n } from '../i18n'
 import { buildFoodSvgFallback, getCuisineImage, getDishImage } from '../lib/foodImages'
 import { getSnapshotDiff } from '../lib/ledger'
+import { CookingTracker } from './CookingTracker'
 import { SafeBasketProof } from './SafeBasketProof'
 import type {
   CartSummary,
@@ -392,29 +393,14 @@ export function GenieChatPage({
       {/* Centre Pane: Genie SSE Stream & Expandable Step-Pipeline Tool Trace */}
       <section className="flex flex-col lg:col-span-6">
         {activeOrder && (
-          <div
-            data-testid="chat-live-order-banner"
-            className="flex flex-wrap items-center justify-between gap-2 border-b border-emeraldv/40 bg-emeraldv-soft px-4 py-2 text-xs"
-          >
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="h-2 w-2 shrink-0 rounded-full bg-emeraldv pulse-open" />
-              <span className="truncate font-semibold text-bone">
-                {activeOrder.restaurant_name}
-              </span>
-              <span className="industrial-stamp rounded border border-emeraldv/60 bg-canvas px-1.5 py-0.5 text-[9px] font-bold text-emeraldv">
-                {activeOrder.status.replace(/_/g, ' ')}
-              </span>
-              <span className="tabular-mono text-[10px] text-bone-muted">
-                ETA ~{activeOrder.eta_minutes}m
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('orders')}
-              className="tabular-mono text-[10px] font-bold uppercase tracking-[0.06em] text-emeraldv hover:underline"
-            >
-              View Order
-            </button>
+          <div data-testid="chat-live-order-banner">
+            <CookingTracker
+              compact
+              status={activeOrder.status}
+              etaMinutes={activeOrder.eta_minutes}
+              restaurantName={activeOrder.restaurant_name}
+              onViewOrder={() => onNavigate('orders')}
+            />
           </div>
         )}
         <div className="flex-1 space-y-4 overflow-y-auto p-4 md:p-6 scrollbar-thin">
