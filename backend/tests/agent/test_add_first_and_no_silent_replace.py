@@ -71,7 +71,7 @@ def test_add_first_one_picks_from_last_shown_list_and_never_silently_replaces_ot
     assert cart_after_confirm["items"][0]["dish_id"] == first_rec["dish_id"]
 
 
-def test_add_first_one_same_restaurant_appends_without_wiping(client: TestClient) -> None:
+def test_add_first_one_already_in_cart_does_not_add_again_and_asks(client: TestClient) -> None:
     tok = client.post(
         "/api/eval/token",
         json={"diet": "nonveg", "allergens": [], "city": "Bengaluru", "budget": 1500},
@@ -81,12 +81,24 @@ def test_add_first_one_same_restaurant_appends_without_wiping(client: TestClient
     assert t1["recommendations"]
     first_rec = t1["recommendations"][0]
     cid = t1["conversation_id"]
-    # Add again via "add the first one" -> increments qty, does NOT wipe cart
+    before_cart = client.get("/api/cart", headers=hdr).json()
+    assert [(i["dish_id"], i["quantity"]) for i in before_cart["items"]] == [(first_rec["dish_id"], 1)]
+
+    # "add the first one" for a dish already in cart -> must NOT add again, must say it's already there and ask
     t2 = client.post(
         "/api/chat",
         headers=hdr,
         json={"conversation_id": cid, "message": "add the first one"},
     ).json()
-    assert t2["action_taken"] == "preview_ready"
-    assert t2["cart"]["restaurant_id"] == first_rec["restaurant_id"]
-    assert t2["cart"]["item_count"] == 2
+    assert t2["action_taken"] == "already_in_cart"
+    assert t2["asked_clarifying_question"] is True
+    assert t2["order"] is None
+    assert "already in your cart" in t2["reply"].lower()
+    assert "one more" in t2["reply"].lower()
+    assert t2["reply"].count("?") == 1
+
+    after_cart = client.get("/api/cart", headers=hdr).json()
+    assert after_cart["restaurant_id"] == first_rec["restaurant_id"]
+    assert [(i["dish_id"], i["quantity"]) for i in after_cart["items"]] == [(first_rec["dish_id"], 1)]
+    assert after_cart["item_count"] == 1
+    assert after_cart["total_amount"] == before_cart["total_amount"]

@@ -452,13 +452,44 @@ class OrderAgent:
                 agent_steps=[self._step("Order Agent", f"Ordinal {ordinal} out of range ({len(last_recommendations)} shown).", status="blocked", start=t0)],
             )
         rec = last_recommendations[idx]
+        cart = self.mcp.call("view_cart")
+        items = cart.get("items", []) if cart.get("ok") else []
+        existing = next((it for it in items if it["dish_id"] == rec["dish_id"]), None)
+        if existing is not None:
+            kept_qty = int(existing["quantity"])
+            return OrderAgentResult(
+                ok=False,
+                reply=(
+                    f"**{rec['dish_name']}** is already in your cart ({kept_qty}×). "
+                    "Would you like me to add one more?"
+                ),
+                action_taken="already_in_cart",
+                asked_clarifying_question=True,
+                tool_calls=[
+                    {
+                        "tool": "view_cart",
+                        "agent": "Order Agent",
+                        "args": {},
+                        "ok": True,
+                        "summary": f"{rec['dish_name']} already in cart ({kept_qty}×); asked before adding another.",
+                    }
+                ],
+                agent_steps=[
+                    self._step(
+                        "Order Agent",
+                        f"{rec['dish_name']} already in cart at {kept_qty}×; did not add again.",
+                        status="blocked",
+                        start=t0,
+                    )
+                ],
+            )
         return self.add_and_preview(
             user_id=user_id,
             dish_id=rec["dish_id"],
             dish_name=rec["dish_name"],
             quantity=quantity,
             max_budget=max_budget,
-            increment_existing=True,
+            increment_existing=False,
         )
 
     def reorder_usual(self, *, user_id: str, max_budget: int | None = None) -> OrderAgentResult:
