@@ -152,34 +152,38 @@ class GenieAgent:
                 },
             )
 
-    def _last_pending_confirmation(self, user_id: str, conversation_id: str) -> dict[str, Any] | None:
+    def _extract_conversation_context(
+        self, user_id: str, conversation_id: str
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, list[dict[str, Any]]]:
+        """Load pending confirmation, pending cart replace, and last recommendations in ONE query."""
         msgs = self.conv_mgr.get_messages(user_id, conversation_id, limit=50)
-        for m in reversed(msgs):
-            meta = m.meta or {}
-            if meta.get("clear_pending"):
-                return None
-            if meta.get("pending_confirmation"):
-                return meta["pending_confirmation"]
-        return None
+        pending: dict[str, Any] | None = None
+        pending_done = False
+        pending_replace: dict[str, Any] | None = None
+        replace_done = False
+        last_recs: list[dict[str, Any]] = []
 
-    def _last_recommendations(self, user_id: str, conversation_id: str) -> list[dict[str, Any]]:
-        msgs = self.conv_mgr.get_messages(user_id, conversation_id, limit=50)
         for m in reversed(msgs):
             meta = m.meta or {}
-            recs = meta.get("recommendations")
-            if isinstance(recs, list) and recs:
-                return recs
-        return []
-
-    def _last_pending_cart_replace(self, user_id: str, conversation_id: str) -> dict[str, Any] | None:
-        msgs = self.conv_mgr.get_messages(user_id, conversation_id, limit=50)
-        for m in reversed(msgs):
-            meta = m.meta or {}
-            if meta.get("clear_pending_replace"):
-                return None
-            if meta.get("pending_cart_replace"):
-                return meta["pending_cart_replace"]
-        return None
+            if not pending_done:
+                if meta.get("clear_pending"):
+                    pending_done = True
+                elif meta.get("pending_confirmation"):
+                    pending = meta["pending_confirmation"]
+                    pending_done = True
+            if not replace_done:
+                if meta.get("clear_pending_replace"):
+                    replace_done = True
+                elif meta.get("pending_cart_replace"):
+                    pending_replace = meta["pending_cart_replace"]
+                    replace_done = True
+            if not last_recs:
+                recs = meta.get("recommendations")
+                if isinstance(recs, list) and recs:
+                    last_recs = recs
+            if pending_done and replace_done and last_recs:
+                break
+        return pending, pending_replace, last_recs
 
     def _optional_llm_polish(
         self,
@@ -237,9 +241,7 @@ class GenieAgent:
             conv = self.conv_mgr.create_conversation(user_id, title="New conversation")
 
         profile = self.user_svc.get_profile(user_id)
-        pending = self._last_pending_confirmation(user_id, conv.id)
-        pending_replace = self._last_pending_cart_replace(user_id, conv.id)
-        last_recs = self._last_recommendations(user_id, conv.id)
+        pending, pending_replace, last_recs = self._extract_conversation_context(user_id, conv.id)
         cart_before = self.cart_svc.get_summary(user_id)
         self.conv_mgr.add_message(user_id=user_id, conversation_id=conv.id, role="user", content=message)
 

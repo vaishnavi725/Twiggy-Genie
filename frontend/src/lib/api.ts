@@ -58,6 +58,19 @@ async function parseErrorResponse(resp: Response, fallbackPrefix: string): Promi
   return new ApiError(msg, resp.status)
 }
 
+// Deduplicate only concurrent identical in-flight catalog GETs (NEVER carts, orders, or profiles).
+const inflightCatalogGets = new Map<string, Promise<unknown>>()
+
+function dedupCatalogGet<T>(key: string, fetcher: () => Promise<T>): Promise<T> {
+  const existing = inflightCatalogGets.get(key)
+  if (existing) return existing as Promise<T>
+  const promise = fetcher().finally(() => {
+    inflightCatalogGets.delete(key)
+  })
+  inflightCatalogGets.set(key, promise)
+  return promise
+}
+
 async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getStoredToken()
   const headers: Record<string, string> = {
@@ -102,15 +115,18 @@ export const api = {
 
   searchRestaurants: (params: Record<string, string>) => {
     const qs = new URLSearchParams(params).toString()
-    return apiFetch<{ items: Restaurant[]; total: number; page: number; page_size: number; has_more: boolean }>(
-      `/api/restaurants?${qs}`,
+    const path = `/api/restaurants?${qs}`
+    return dedupCatalogGet(path, () =>
+      apiFetch<{ items: Restaurant[]; total: number; page: number; page_size: number; has_more: boolean }>(path),
     )
   },
 
-  getMenu: (restaurantId: string, includeExcluded = true) =>
-    apiFetch<{ restaurant: Restaurant; dishes: Dish[]; excluded_count: number; excluded_summary: { dish_id: string; name: string; reason: string }[] }>(
-      `/api/restaurants/${restaurantId}/menu?include_excluded=${includeExcluded}`,
-    ),
+  getMenu: (restaurantId: string, includeExcluded = true) => {
+    const path = `/api/restaurants/${restaurantId}/menu?include_excluded=${includeExcluded}`
+    return dedupCatalogGet(path, () =>
+      apiFetch<{ restaurant: Restaurant; dishes: Dish[]; excluded_count: number; excluded_summary: { dish_id: string; name: string; reason: string }[] }>(path),
+    )
+  },
 
   getCart: () => apiFetch<CartSummary>('/api/cart'),
   addToCart: (dish_id: string, quantity = 1, replace_restaurant = false) =>

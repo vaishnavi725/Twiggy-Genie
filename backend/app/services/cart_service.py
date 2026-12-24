@@ -2,6 +2,7 @@
 
 from sqlalchemy.orm import Session
 
+from app.core.cache import get_catalog_snapshot
 from app.core.clock import Clock, SystemClock, is_restaurant_open_now
 from app.core.config import get_settings
 from app.core.exceptions import ConflictError, GuardrailViolationError, NotFoundError
@@ -36,10 +37,11 @@ class CartService:
         profile = self.users.get_profile(user_id)
         if not profile:
             raise NotFoundError("Profile", user_id)
-        dish = self.catalog.get_dish(dish_id)
+        snap = get_catalog_snapshot(self.db)
+        dish = snap.dishes_by_id.get(dish_id)
         if not dish:
             raise NotFoundError("Dish", dish_id)
-        rest = self.catalog.get_restaurant(dish.restaurant_id)
+        rest = snap.restaurants_by_id.get(dish.restaurant_id)
         if not rest:
             raise NotFoundError("Restaurant", dish.restaurant_id)
 
@@ -85,7 +87,7 @@ class CartService:
                 details={"dish_id": dish.id, "user_diet": profile.diet},
             )
 
-        dish_allergens = self.catalog.get_allergens_map([dish.id]).get(dish.id, [])
+        dish_allergens = snap.get_allergens(dish.id)
         a_res = evaluate_allergen_safety(
             dish_name=dish.name,
             dish_allergens_known=dish.allergens_known,
@@ -279,7 +281,8 @@ class CartService:
                 safety_checks=[SafeBasketCheck(name="cart", passed=False, detail="Cart is empty.")],
             )
 
-        rest = self.catalog.get_restaurant(cart.restaurant_id)
+        snap = get_catalog_snapshot(self.db)
+        rest = snap.restaurants_by_id.get(cart.restaurant_id)
         if not rest:
             raise NotFoundError("Restaurant", cart.restaurant_id)
         open_now, open_reason = is_restaurant_open_now(
@@ -303,8 +306,8 @@ class CartService:
         )
 
         dish_ids = [ci.dish_id for ci in raw_items]
-        dishes_map = self.catalog.get_dishes_map(dish_ids)
-        allergen_map = self.catalog.get_allergens_map(dish_ids)
+        dishes_map = {did: snap.dishes_by_id[did] for did in dish_ids if did in snap.dishes_by_id}
+        allergen_map = {did: snap.get_allergens(did) for did in dish_ids}
 
         items_out: list[CartItemOut] = []
         subtotal = 0

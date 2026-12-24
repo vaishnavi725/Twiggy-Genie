@@ -47,6 +47,19 @@ def create_app() -> FastAPI:
                 stats = seed_database(db)
                 logger.info("Startup seed check", extra={"extra_data": stats})
 
+        # Warm static catalog snapshot (restaurants/dishes/allergens only; never carts/orders)
+        try:
+            from app.core.cache import get_catalog_snapshot
+
+            with SessionLocal() as db:
+                snap = get_catalog_snapshot(db)
+                logger.info(
+                    "Catalog cache warmed",
+                    extra={"extra_data": {"restaurants": len(snap.restaurants), "dishes": len(snap.dishes_by_id)}},
+                )
+        except Exception as exc:  # pragma: no cover - defensive startup guard
+            logger.warning("Catalog cache warmup skipped: %s", exc)
+
         stop_event = asyncio.Event()
         sim_task: asyncio.Task | None = None
         if settings.enable_order_simulator:

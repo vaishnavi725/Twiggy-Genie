@@ -1,18 +1,43 @@
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { MotionConfig } from 'framer-motion'
 import { Compass, Flame, Home, LogOut, MessageSquare, Package, ShieldCheck, User } from 'lucide-react'
 import { api, getStoredToken, setStoredToken } from './lib/api'
 import { useI18n } from './i18n'
 import { formatIstClock } from './lib/ledger'
 import { AuthPage } from './components/AuthPage'
-import { ChefOrbitHome, type OrbitDishItem } from './components/ChefOrbitHome'
-import { DiscoverPage } from './components/DiscoverPage'
-import { GenieChatPage } from './components/GenieChatPage'
+import type { OrbitDishItem } from './components/ChefOrbitHome'
 import { GenieIntro } from './components/GenieIntro'
 import { LanguageSwitcher } from './components/LanguageSwitcher'
-import { OrdersPage } from './components/OrdersPage'
-import { ProfilePage } from './components/ProfilePage'
 import type { CartSummary, Profile } from './types'
+
+const ChefOrbitHome = lazy(() =>
+  import('./components/ChefOrbitHome').then((m) => ({ default: m.ChefOrbitHome })),
+)
+const DiscoverPage = lazy(() =>
+  import('./components/DiscoverPage').then((m) => ({ default: m.DiscoverPage })),
+)
+const GenieChatPage = lazy(() =>
+  import('./components/GenieChatPage').then((m) => ({ default: m.GenieChatPage })),
+)
+const OrdersPage = lazy(() =>
+  import('./components/OrdersPage').then((m) => ({ default: m.OrdersPage })),
+)
+const ProfilePage = lazy(() =>
+  import('./components/ProfilePage').then((m) => ({ default: m.ProfilePage })),
+)
+
+function RouteSkeleton() {
+  return (
+    <div className="mx-auto max-w-6xl space-y-4 p-4 md:p-6" aria-busy="true" aria-label="Loading view">
+      <div className="h-9 w-56 animate-pulse rounded-lg bg-surface-raised" />
+      <div className="grid gap-4 md:grid-cols-3">
+        <div className="h-44 animate-pulse rounded-2xl border border-steel bg-surface" />
+        <div className="h-44 animate-pulse rounded-2xl border border-steel bg-surface" />
+        <div className="h-44 animate-pulse rounded-2xl border border-steel bg-surface" />
+      </div>
+    </div>
+  )
+}
 
 type View = 'home' | 'chat' | 'discover' | 'orders' | 'profile'
 
@@ -306,29 +331,31 @@ export function App() {
         </header>
 
         <main>
-          {view === 'home' && (
-            <ChefOrbitHome
-              profile={profile}
-              playIntroSequence={false}
-              onSequenceComplete={() => {}}
-              onSelectDish={handleSelectOrbitDish}
-              onAskGenie={handleSkipHome}
-              onSkip={handleSkipHome}
-            />
-          )}
-          {view === 'chat' && (
-            <GenieChatPage
-              profile={profile}
-              cart={cart}
-              onCartUpdated={setCart}
-              onNavigate={(t) => setView(t)}
-              initialDraft={pendingChatDraft}
-              onDraftConsumed={handleDraftConsumed}
-            />
-          )}
-          {view === 'discover' && <DiscoverPage defaultCity={profile.city} onCartUpdated={setCart} />}
-          {view === 'orders' && <OrdersPage />}
-          {view === 'profile' && <ProfilePage profile={profile} onUpdated={setProfile} />}
+          <Suspense fallback={<RouteSkeleton />}>
+            {view === 'home' && (
+              <ChefOrbitHome
+                profile={profile}
+                playIntroSequence={false}
+                onSequenceComplete={() => {}}
+                onSelectDish={handleSelectOrbitDish}
+                onAskGenie={handleSkipHome}
+                onSkip={handleSkipHome}
+              />
+            )}
+            {view === 'chat' && (
+              <GenieChatPage
+                profile={profile}
+                cart={cart}
+                onCartUpdated={setCart}
+                onNavigate={(t) => setView(t)}
+                initialDraft={pendingChatDraft}
+                onDraftConsumed={handleDraftConsumed}
+              />
+            )}
+            {view === 'discover' && <DiscoverPage defaultCity={profile.city} onCartUpdated={setCart} />}
+            {view === 'orders' && <OrdersPage />}
+            {view === 'profile' && <ProfilePage profile={profile} onUpdated={setProfile} />}
+          </Suspense>
         </main>
       </div>
     </MotionConfig>

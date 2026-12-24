@@ -130,6 +130,9 @@ def seed_database(db: Session, data_dir: Path | None = None) -> dict[str, int]:
     if diet_objs:
         db.add_all(diet_objs)
     db.commit()
+    from app.core.cache import clear_catalog_cache
+
+    clear_catalog_cache()
 
     stats = {
         "restaurants": db.scalar(select(func.count(Restaurant.id))) or 0,

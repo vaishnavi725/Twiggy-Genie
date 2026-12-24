@@ -204,7 +204,15 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
         {/* Restaurant cards with dark-studio imagery & overlays */}
         <div className="space-y-3 lg:col-span-2">
           {loading ? (
-            <div className="rounded-xl border border-steel bg-surface p-6 text-xs text-bone-dim">{t('loadingRestaurants')}</div>
+            <div className="space-y-3" aria-busy="true" aria-label={t('loadingRestaurants')}>
+              <span className="sr-only">{t('loadingRestaurants')}</span>
+              {[0, 1, 2, 3].map((i) => (
+                <div
+                  key={i}
+                  className="h-28 w-full animate-pulse rounded-xl border border-steel bg-surface"
+                />
+              ))}
+            </div>
           ) : restaurants.length === 0 ? (
             <div className="rounded-xl border border-steel bg-surface p-6 text-xs text-bone-dim">{t('noMatchingRestaurants')}</div>
           ) : (
@@ -225,6 +233,8 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
                     <img
                       src={getCuisineImage(r.cuisine, r.id)}
                       alt={`${r.cuisine} — illustrative photo`}
+                      loading="lazy"
+                      decoding="async"
                       onError={(e) => {
                         e.currentTarget.src = buildFoodSvgFallback(r.cuisine)
                       }}
@@ -326,9 +336,18 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
                 {menuLoading ? (
                   <div
                     data-testid="menu-loading-state"
-                    className="rounded-xl border border-steel bg-canvas/70 p-6 text-center text-xs text-bone-dim"
+                    aria-busy="true"
+                    className="space-y-2.5"
                   >
-                    Loading menu & running safety checks...
+                    <div className="text-center text-xs text-bone-dim">
+                      Loading menu & running safety checks...
+                    </div>
+                    {[0, 1, 2, 3, 4].map((i) => (
+                      <div
+                        key={i}
+                        className="h-20 animate-pulse rounded-xl border border-steel bg-canvas/70"
+                      />
+                    ))}
                   </div>
                 ) : dishes.length === 0 ? (
                   <div className="rounded-xl border border-steel bg-canvas/70 p-6 text-center text-xs text-bone-dim">
@@ -349,6 +368,8 @@ export function DiscoverPage({ defaultCity, onCartUpdated }: Props) {
                           src={getDishImage(d.name, selected.cuisine, d.id)}
                           alt={`${d.name} — illustrative photo`}
                           title="Illustrative photo"
+                          loading="lazy"
+                          decoding="async"
                           onError={(e) => {
                             e.currentTarget.src = buildFoodSvgFallback(d.name)
                           }}

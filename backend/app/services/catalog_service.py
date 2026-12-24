@@ -4,6 +4,7 @@ from collections import defaultdict
 
 from sqlalchemy.orm import Session
 
+from app.core.cache import CachedDish, CachedRestaurant, get_catalog_snapshot, peek_catalog_snapshot
 from app.core.clock import Clock, SystemClock, is_restaurant_open_now
 from app.core.exceptions import NotFoundError
 from app.core.normalization import normalize_allergens, normalize_city, normalize_diet
@@ -53,7 +54,7 @@ class CatalogService:
 
     def _to_restaurant_out(
         self,
-        rest: Restaurant,
+        rest: Restaurant | CachedRestaurant,
         *,
         user_lat: float,
         user_lng: float,
@@ -95,7 +96,7 @@ class CatalogService:
 
     def _dish_allowed(
         self,
-        dish: Dish,
+        dish: Dish | CachedDish,
         dish_allergens: list[str],
         diet: str,
         allergens: list[str],
@@ -141,7 +142,40 @@ class CatalogService:
         eff_diet = normalize_diet(diet) if diet is not None else u_diet
         eff_allergens = normalize_allergens(allergens) if allergens is not None else u_allergens
 
-        restaurants = self.catalog.list_restaurants(
+        now_ist = self.clock.now_ist()
+        snap = peek_catalog_snapshot(self.db)
+        if snap is None and open_only:
+            # Cold-cache fast path: skip loading dishes/allergens when zero restaurants are open now
+            rest_rows = self.catalog.list_restaurants(
+                city=eff_city,
+                cuisine=cuisine,
+                search=search,
+                max_price_band=max_price_band,
+                min_rating=min_rating,
+                flag_open_only=True,
+            )
+            open_rows = [
+                r
+                for r in rest_rows
+                if is_restaurant_open_now(
+                    is_open_flag=r.is_open,
+                    open_start_min=r.open_start_min,
+                    open_end_min=r.open_end_min,
+                    now_ist=now_ist,
+                )[0]
+            ]
+            if not open_rows:
+                return RestaurantListResponse(
+                    items=[],
+                    total=0,
+                    page=page,
+                    page_size=page_size,
+                    has_more=False,
+                )
+
+        if snap is None:
+            snap = get_catalog_snapshot(self.db)
+        restaurants = snap.filter_restaurants(
             city=eff_city,
             cuisine=cuisine,
             search=search,
@@ -149,8 +183,7 @@ class CatalogService:
             min_rating=min_rating,
             flag_open_only=open_only,
         )
-        # Filter IST open hours BEFORE fetching dishes & allergens (avoids wasted DB round trips)
-        now_ist = self.clock.now_ist()
+        # Filter IST open hours dynamically BEFORE scanning dishes (never cache open-hours state)
         if open_only:
             restaurants = [
                 r
@@ -171,18 +204,13 @@ class CatalogService:
                 has_more=False,
             )
 
-        rest_ids = [r.id for r in restaurants]
-        dishes_by_rest = self.catalog.list_dishes_by_restaurants(rest_ids)
-        all_dish_ids = [d.id for dlist in dishes_by_rest.values() for d in dlist]
-        allergen_map = self.catalog.get_allergens_map(all_dish_ids)
-
         results: list[RestaurantSummaryOut] = []
         for rest in restaurants:
-            dlist = dishes_by_rest.get(rest.id, [])
+            dlist = snap.dishes_by_rest.get(rest.id, ())
             safe_dishes = [
                 d
                 for d in dlist
-                if self._dish_allowed(d, allergen_map.get(d.id, []), eff_diet, eff_allergens)[0]
+                if self._dish_allowed(d, snap.get_allergens(d.id), eff_diet, eff_allergens)[0]
             ]
             # If user explicitly asked for veg/jain/allergen-safe options, filter out restaurants with 0 safe dishes
             if (diet is not None or (allergens is not None and len(allergens) > 0)) and not safe_dishes:
@@ -216,11 +244,12 @@ class CatalogService:
     def get_restaurant_detail(
         self, restaurant_id: str, *, user_id: str | None = None
     ) -> RestaurantSummaryOut:
-        rest = self.catalog.get_restaurant(restaurant_id)
+        snap = get_catalog_snapshot(self.db)
+        rest = snap.restaurants_by_id.get(restaurant_id)
         if not rest:
             raise NotFoundError("Restaurant", restaurant_id)
         _, _, u_lat, u_lng, _ = self._user_context(user_id)
-        dishes = self.catalog.list_dishes_for_restaurant(rest.id)
+        dishes = snap.dishes_by_rest.get(rest.id, ())
         min_prep = min((d.prep_minutes for d in dishes), default=15)
         return self._to_restaurant_out(rest, user_lat=u_lat, user_lng=u_lng, min_prep_minutes=min_prep)
 
@@ -237,15 +266,15 @@ class CatalogService:
         search: str | None = None,
         include_excluded: bool = False,
     ) -> MenuResponse:
-        rest = self.catalog.get_restaurant(restaurant_id)
+        snap = get_catalog_snapshot(self.db)
+        rest = snap.restaurants_by_id.get(restaurant_id)
         if not rest:
             raise NotFoundError("Restaurant", restaurant_id)
         u_diet, u_allergens, u_lat, u_lng, _ = self._user_context(user_id)
         eff_diet = normalize_diet(diet) if diet is not None else u_diet
         eff_allergens = normalize_allergens(allergens) if allergens is not None else u_allergens
 
-        dishes = self.catalog.list_dishes_for_restaurant(rest.id)
-        allergen_map = self.catalog.get_allergens_map([d.id for d in dishes])
+        dishes = snap.dishes_by_rest.get(rest.id, ())
 
         # Detect duplicate names within restaurant (739 groups in dataset)
         ids_by_name: dict[str, list[str]] = defaultdict(list)
@@ -263,7 +292,7 @@ class CatalogService:
                 continue
             if max_spice is not None and d.spice_level > max_spice:
                 continue
-            d_allergens = allergen_map.get(d.id, [])
+            d_allergens = snap.get_allergens(d.id)
             allowed, diet_ok, alg_ok, unknown_alg, reason = self._dish_allowed(
                 d, d_allergens, eff_diet, eff_allergens
             )
@@ -312,19 +341,20 @@ class CatalogService:
         )
 
     def get_dish_detail(self, dish_id: str, *, user_id: str | None = None) -> DishOut:
-        dish = self.catalog.get_dish(dish_id)
+        snap = get_catalog_snapshot(self.db)
+        dish = snap.dishes_by_id.get(dish_id)
         if not dish:
             raise NotFoundError("Dish", dish_id)
-        rest = self.catalog.get_restaurant(dish.restaurant_id)
+        rest = snap.restaurants_by_id.get(dish.restaurant_id)
         if not rest:
             raise NotFoundError("Restaurant", dish.restaurant_id)
         u_diet, u_allergens, _, _, _ = self._user_context(user_id)
-        d_allergens = self.catalog.get_allergens_map([dish.id]).get(dish.id, [])
+        d_allergens = snap.get_allergens(dish.id)
         allowed, diet_ok, alg_ok, unknown_alg, reason = self._dish_allowed(
             dish, d_allergens, u_diet, u_allergens
         )
         siblings = [
-            d.id for d in self.catalog.list_dishes_for_restaurant(rest.id) if d.name == dish.name
+            d.id for d in snap.dishes_by_rest.get(rest.id, ()) if d.name == dish.name
         ]
         return DishOut(
             id=dish.id,

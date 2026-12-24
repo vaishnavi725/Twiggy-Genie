@@ -327,6 +327,8 @@ export function GenieChatPage({
                   src={getCuisineImage(r.cuisine, r.id)}
                   alt={`${r.cuisine} — illustrative photo`}
                   title="Illustrative photo"
+                  loading="lazy"
+                  decoding="async"
                   onError={(e) => {
                     e.currentTarget.src = buildFoodSvgFallback(r.cuisine)
                   }}
@@ -676,6 +678,8 @@ export function GenieChatPage({
                     <img
                       src={getDishImage(item.name)}
                       alt={item.name}
+                      loading="lazy"
+                      decoding="async"
                       onError={(e) => {
                         e.currentTarget.src = buildFoodSvgFallback(item.name)
                       }}

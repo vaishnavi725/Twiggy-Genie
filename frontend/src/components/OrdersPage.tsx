@@ -64,7 +64,15 @@ export function OrdersPage() {
       )}
 
       {loading && orders.length === 0 ? (
-        <div className="rounded-xl border border-steel bg-surface p-6 text-xs text-bone-dim">{t('loadingOrders')}</div>
+        <div className="space-y-3" aria-busy="true">
+          <span className="sr-only">{t('loadingOrders')}</span>
+          {[0, 1].map((i) => (
+            <div
+              key={i}
+              className="h-36 animate-pulse rounded-2xl border border-steel bg-surface"
+            />
+          ))}
+        </div>
       ) : orders.length === 0 ? (
         <div className="rounded-xl border border-steel bg-surface p-6 text-xs text-bone-dim">
           {t('noOrders')}

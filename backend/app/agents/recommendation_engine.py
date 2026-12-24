@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.agents.constraint_engine import MergedConstraints
 from app.agents.menu_rag import HybridMenuRAG
+from app.core.cache import get_catalog_snapshot
 from app.core.clock import Clock, SystemClock, is_restaurant_open_now
 from app.core.config import get_settings
 from app.guardrails.allergen import evaluate_allergen_safety
@@ -84,8 +85,10 @@ class RecommendationEngine:
         )
 
         # Check specific restaurant lookup honesty (e.g., "Spice House 7" does not exist; R007 is "Dosa Junction 7")
+        snap = get_catalog_snapshot(self.db)
         rest_not_found_note: str | None = None
-        restaurants = self.catalog.list_restaurants(city=constraints.city)
+        restaurants = list(snap.restaurants_by_city.get(constraints.city, ()))
+        filtered_by_rest = False
         if constraints.restaurant_query:
             q_low = constraints.restaurant_query.lower()
             exact_matches = [r for r in restaurants if q_low in r.name.lower()]
@@ -95,10 +98,14 @@ class RecommendationEngine:
                 )
             else:
                 restaurants = exact_matches
+                filtered_by_rest = True
 
-        dishes_by_rest = self.catalog.list_dishes_by_restaurants([r.id for r in restaurants])
-        all_dish_ids = [d.id for dl in dishes_by_rest.values() for d in dl]
-        allergen_map = self.catalog.get_allergens_map(all_dish_ids)
+        dishes_by_rest = {r.id: list(snap.dishes_by_rest.get(r.id, ())) for r in restaurants}
+        allergen_map = {
+            d.id: snap.get_allergens(d.id)
+            for dl in dishes_by_rest.values()
+            for d in dl
+        }
 
         # Hybrid semantic RAG retrieval over sanitized descriptions & dish facets.
         # RAG ONLY contributes a soft ranking signal AFTER hard backend safety checks below.
@@ -110,11 +117,15 @@ class RecommendationEngine:
                 constraints.spice_preference or "",
             ]
             rag_query = " ".join(p for p in rag_parts if p).strip()
-        rag_scores = (
-            HybridMenuRAG(restaurants, dishes_by_rest).search(rag_query)
-            if rag_query
-            else {}
-        )
+        if rag_query:
+            rag_index = (
+                HybridMenuRAG(restaurants, dishes_by_rest)  # type: ignore[arg-type]
+                if filtered_by_rest
+                else snap.get_rag_for_city(constraints.city)
+            )
+            rag_scores = rag_index.search(rag_query)
+        else:
+            rag_scores = {}
         rag_top_terms: list[str] = []
         if rag_scores:
             top_hits = list(rag_scores.values())[:3]

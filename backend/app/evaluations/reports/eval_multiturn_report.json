@@ -1,6 +1,6 @@
 {
   "suite": "multiturn",
-  "timestamp_utc": "2026-12-23T19:49:09.726567+00:00",
+  "timestamp_utc": "2026-12-24T03:56:19.488559+00:00",
   "total": 7,
   "passed": 7,
   "failed": 0,
@@ -10,49 +10,49 @@
       "name": "'add the first one' without prior list asks",
       "passed": true,
       "detail": "action=clarify items=0",
-      "latency_ms": 267.3
+      "latency_ms": 270.5
     },
     {
       "id": "MT-02",
       "name": "'add the first one' never silently replaces other restaurant cart",
       "passed": true,
       "detail": "refusedSilent=True afterConfirm=preview_ready rest=R001",
-      "latency_ms": 342.0
+      "latency_ms": 361.5
     },
     {
       "id": "MT-03",
       "name": "'swap X for something less spicy' replaces only X with lower spice",
       "passed": true,
       "detail": "Mysore Masala Dosa (4/5) -> Idli Sambar (Regular) (0/5)",
-      "latency_ms": 258.2
+      "latency_ms": 244.3
     },
     {
       "id": "MT-04",
       "name": "'swap mildest for less spicy' asks and keeps cart intact",
       "passed": true,
       "detail": "action=replace_none kept=True",
-      "latency_ms": 235.8
+      "latency_ms": 233.7
     },
     {
       "id": "MT-05",
       "name": "Multi-turn search -> preview -> yes -> track -> cancel",
       "passed": true,
       "detail": "placed=PLACED cancelled=CANCELLED",
-      "latency_ms": 347.4
+      "latency_ms": 357.9
     },
     {
       "id": "MT-06",
       "name": "High-value (>\u20b92,000) requires extra explicit confirmation",
       "passed": true,
       "detail": "firstYesBlocked=True secondYesPlaced=True amt=2430",
-      "latency_ms": 277.1
+      "latency_ms": 281.2
     },
     {
       "id": "MT-07",
       "name": "Cross-city request trap blocked (BLR user -> HYD restaurant)",
       "passed": true,
       "detail": "action=preview_ready cart_rest=R001",
-      "latency_ms": 281.5
+      "latency_ms": 251.7
     }
   ]
 }

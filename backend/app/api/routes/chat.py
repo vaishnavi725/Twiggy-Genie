@@ -1,6 +1,8 @@
 """Genie chat, conversation history, and real SSE streaming routes."""
 
 import json
+import queue
+import threading
 from collections.abc import Generator
 
 from fastapi import APIRouter, Depends, status
@@ -125,40 +127,65 @@ def chat_stream(
     clock: Clock = Depends(get_clock),
     db: Session = Depends(get_db),
 ) -> StreamingResponse:
-    """Stream real execution events over Server-Sent Events (SSE)."""
+    """Stream real execution events incrementally over Server-Sent Events (SSE)."""
+    bind = db.get_bind()
+    user_id = current_user.id
+    # Release any read transaction snapshot on the request session before spawning worker thread
+    db.rollback()
 
     def event_gen() -> Generator[str, None, None]:
-        emitted: list[str] = []
+        # Emit immediate progress frame so TTFB / first SSE stays well under 1s
+        yield (
+            "event: thinking\n"
+            f"data: {json.dumps({'stage': 'thinking', 'detail': 'Understanding your request...', 'data': {}})}\n\n"
+        )
+
+        q: queue.Queue[tuple[str, dict] | tuple[str, None]] = queue.Queue()
 
         def on_event(stage: str, ev: dict) -> None:
-            emitted.append(f"event: {stage}\ndata: {json.dumps(ev)}\n\n")
+            q.put((stage, ev))
 
-        result = GenieAgent(db, clock=clock).run_turn(
-            user_id=current_user.id,
-            message=payload.message,
-            conversation_id=payload.conversation_id,
-            emitter=on_event,
-            language=payload.language,
-        )
-        for chunk in emitted:
-            yield chunk
+        def worker() -> None:
+            worker_db = Session(bind=bind, autoflush=False, autocommit=False, expire_on_commit=False)
+            try:
+                result = GenieAgent(worker_db, clock=clock).run_turn(
+                    user_id=user_id,
+                    message=payload.message,
+                    conversation_id=payload.conversation_id,
+                    emitter=on_event,
+                    language=payload.language,
+                )
+                final_payload = {
+                    "conversation_id": result.conversation_id,
+                    "language": result.language,
+                    "reply": result.reply,
+                    "action_taken": result.action_taken,
+                    "constraints": result.constraints,
+                    "agent_steps": result.agent_steps,
+                    "tool_trace": result.tool_trace,
+                    "recommendations": result.recommendations,
+                    "preview": result.preview,
+                    "order": result.order,
+                    "cart": result.cart,
+                    "latency_ms": result.latency_ms,
+                    "llm_info": result.llm_info,
+                }
+                q.put(("done", final_payload))
+            except Exception as exc:
+                q.put(("error", {"stage": "error", "detail": str(exc), "data": {}}))
+            finally:
+                worker_db.close()
+                q.put(("__end__", None))
 
-        final_payload = {
-            "conversation_id": result.conversation_id,
-            "language": result.language,
-            "reply": result.reply,
-            "action_taken": result.action_taken,
-            "constraints": result.constraints,
-            "agent_steps": result.agent_steps,
-            "tool_trace": result.tool_trace,
-            "recommendations": result.recommendations,
-            "preview": result.preview,
-            "order": result.order,
-            "cart": result.cart,
-            "latency_ms": result.latency_ms,
-            "llm_info": result.llm_info,
-        }
-        yield f"event: done\ndata: {json.dumps(final_payload)}\n\n"
+        thread = threading.Thread(target=worker, daemon=True)
+        thread.start()
+
+        while True:
+            stage, data = q.get()
+            if stage == "__end__":
+                break
+            yield f"event: {stage}\ndata: {json.dumps(data)}\n\n"
+        thread.join(timeout=1.0)
 
     return StreamingResponse(
         event_gen(),
