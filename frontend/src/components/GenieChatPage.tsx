@@ -531,6 +531,11 @@ export function GenieChatPage({
 
                     {m.preview && activePreview?.confirmation_id === m.preview.confirmation_id && (
                       <div className="receipt-rule mt-3 pt-3">
+                        {snapshotDiff && !snapshotDiff.inSync && (
+                          <div className="mb-2 text-[10px] font-medium text-hazard">
+                            Cart changed after this preview — click Preview Order again before placing.
+                          </div>
+                        )}
                         {m.preview.high_value_required && (
                           <label className="mb-2.5 flex cursor-pointer items-start gap-2 rounded-lg border border-molten/70 bg-molten-soft p-2.5 text-[11px] text-bone">
                             <input
@@ -547,7 +552,10 @@ export function GenieChatPage({
                         )}
                         <div className="flex flex-wrap gap-2">
                           <button
-                            disabled={m.preview.high_value_required && !highValueAck}
+                            disabled={
+                              (m.preview.high_value_required && !highValueAck) ||
+                              Boolean(snapshotDiff && !snapshotDiff.inSync)
+                            }
                             onClick={() => handleConfirmOrder(m.preview!)}
                             className="inline-flex items-center gap-1.5 rounded-lg bg-emeraldv px-4 py-2 text-xs font-bold text-canvas hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
                           >
