@@ -3,20 +3,20 @@
 @tailwind utilities;
 
 :root {
-  --ik-canvas: #0e1012;
-  --ik-surface: #171a1f;
-  --ik-border: #2a2f38;
-  --ik-saffron: #ff5c1a;
-  --ik-emerald: #00d084;
-  --ik-amber: #ffb020;
-  --ik-crimson: #ff3b5c;
-  --ik-bone: #f2f4f7;
+  --tg-canvas: #fffbf5;
+  --tg-surface: #ffffff;
+  --tg-border: #e7ddd0;
+  --tg-orange: #ea580c;
+  --tg-emerald: #15803d;
+  --tg-amber: #b45309;
+  --tg-crimson: #be123c;
+  --tg-ink: #1f1812;
 }
 
 @layer base {
   body {
-    background-color: var(--ik-canvas);
-    color: var(--ik-bone);
+    background-color: var(--tg-canvas);
+    color: var(--tg-ink);
     font-family:
       'Plus Jakarta Sans',
       'Noto Sans Devanagari',
@@ -28,11 +28,8 @@
       sans-serif;
     line-height: 1.5;
     background-image:
-      radial-gradient(circle at 18% 0%, rgba(255, 92, 26, 0.08), transparent 40%),
-      radial-gradient(circle at 86% 10%, rgba(0, 208, 132, 0.06), transparent 36%),
-      linear-gradient(rgba(42, 47, 56, 0.16) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(42, 47, 56, 0.16) 1px, transparent 1px);
-    background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+      radial-gradient(circle at 12% 0%, rgba(234, 88, 12, 0.07), transparent 42%),
+      radial-gradient(circle at 92% 4%, rgba(21, 128, 61, 0.05), transparent 36%);
   }
 
   h1, h2, h3 {
@@ -56,31 +53,31 @@
 .hazard-hatch {
   background-image: repeating-linear-gradient(
     -45deg,
-    rgba(255, 176, 32, 0.22),
-    rgba(255, 176, 32, 0.22) 5px,
-    rgba(14, 16, 18, 0.85) 5px,
-    rgba(14, 16, 18, 0.85) 10px
+    rgba(180, 83, 9, 0.14),
+    rgba(180, 83, 9, 0.14) 5px,
+    rgba(255, 251, 235, 0.96) 5px,
+    rgba(255, 251, 235, 0.96) 10px
   );
-  border: 1px solid rgba(255, 176, 32, 0.65);
+  border: 1px solid rgba(180, 83, 9, 0.45);
 }
 
 .industrial-stamp {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
 .receipt-rule {
-  border-top: 1px dashed rgba(179, 186, 197, 0.25);
+  border-top: 1px dashed rgba(92, 80, 70, 0.25);
 }
 
 @keyframes openPulse {
   0%, 100% {
-    box-shadow: 0 0 0 0 rgba(0, 208, 132, 0.65);
+    box-shadow: 0 0 0 0 rgba(21, 128, 61, 0.55);
   }
   60% {
-    box-shadow: 0 0 0 6px rgba(0, 208, 132, 0);
+    box-shadow: 0 0 0 5px rgba(21, 128, 61, 0);
   }
 }
 
@@ -88,12 +85,115 @@
   animation: openPulse 2s ease-out infinite;
 }
 
+/* Original Twiggy Genie CookingTracker animations (all GPU-friendly SVG transforms) */
+@keyframes tgTicketDrop {
+  0% { transform: translateY(-22px) rotate(-6deg); opacity: 0.2; }
+  55% { transform: translateY(3px) rotate(2deg); opacity: 1; }
+  78% { transform: translateY(-2px) rotate(-1deg); }
+  100% { transform: translateY(0) rotate(0deg); opacity: 1; }
+}
+.tg-anim-ticket {
+  transform-origin: center top;
+  animation: tgTicketDrop 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite alternate;
+}
+
+@keyframes tgCapPop {
+  0%, 100% { transform: translateY(0px) rotate(-3deg); }
+  50% { transform: translateY(-4px) rotate(3deg); }
+}
+.tg-anim-cap {
+  transform-origin: center bottom;
+  animation: tgCapPop 1.6s ease-in-out infinite;
+}
+
+@keyframes tgWave {
+  0%, 100% { transform: rotate(0deg); }
+  40% { transform: rotate(-22deg); }
+  70% { transform: rotate(10deg); }
+}
+.tg-anim-wave {
+  transform-origin: 76px 50px;
+  animation: tgWave 1.15s ease-in-out infinite;
+}
+
+@keyframes tgPanToss {
+  0%, 100% { transform: rotate(0deg) translateY(0); }
+  45% { transform: rotate(-16deg) translateY(-5px); }
+  75% { transform: rotate(6deg) translateY(1px); }
+}
+.tg-anim-pan {
+  transform-origin: 68px 56px;
+  animation: tgPanToss 1.05s ease-in-out infinite;
+}
+
+@keyframes tgFlame {
+  0%, 100% { transform: scaleY(0.85) scaleX(1); opacity: 0.85; }
+  50% { transform: scaleY(1.22) scaleX(0.92); opacity: 1; }
+}
+.tg-anim-flame {
+  transform-origin: center bottom;
+  animation: tgFlame 0.52s ease-in-out infinite alternate;
+}
+
+@keyframes tgSteam {
+  0% { transform: translateY(6px) scale(0.9); opacity: 0; }
+  35% { opacity: 0.75; }
+  100% { transform: translateY(-16px) scale(1.1); opacity: 0; }
+}
+.tg-anim-steam-1 { animation: tgSteam 1.6s ease-out infinite; }
+.tg-anim-steam-2 { animation: tgSteam 1.6s ease-out 0.45s infinite; }
+.tg-anim-steam-3 { animation: tgSteam 1.6s ease-out 0.9s infinite; }
+
+@keyframes tgScooterRide {
+  0% { transform: translateX(-18px); }
+  50% { transform: translateX(18px) translateY(-1.5px); }
+  100% { transform: translateX(-18px); }
+}
+.tg-anim-scooter {
+  animation: tgScooterRide 2.8s ease-in-out infinite;
+}
+
+@keyframes tgRoadDash {
+  0% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: 36; }
+}
+.tg-anim-road {
+  animation: tgRoadDash 0.85s linear infinite;
+}
+
+@keyframes tgLidOpen {
+  0%, 25% { transform: rotate(0deg); }
+  65%, 100% { transform: rotate(-28deg) translateY(-3px); }
+}
+.tg-anim-lid {
+  transform-origin: 40px 44px;
+  animation: tgLidOpen 2.1s ease-in-out infinite alternate;
+}
+
+@keyframes tgConfetti {
+  0% { transform: translateY(4px) scale(0.5); opacity: 0; }
+  45% { opacity: 1; }
+  100% { transform: translateY(-14px) scale(1); opacity: 0; }
+}
+.tg-anim-confetti-1 { animation: tgConfetti 1.7s ease-out infinite; }
+.tg-anim-confetti-2 { animation: tgConfetti 1.7s ease-out 0.35s infinite; }
+.tg-anim-confetti-3 { animation: tgConfetti 1.7s ease-out 0.7s infinite; }
+
 .scrollbar-thin::-webkit-scrollbar {
   width: 6px;
+  height: 6px;
 }
 .scrollbar-thin::-webkit-scrollbar-thumb {
-  background: rgba(122, 131, 146, 0.35);
+  background: rgba(131, 117, 104, 0.35);
   border-radius: 999px;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

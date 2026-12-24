@@ -1,17 +1,26 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { MotionConfig } from 'framer-motion'
-import { Compass, Flame, Home, LogOut, MessageSquare, Package, ShieldCheck, User } from 'lucide-react'
+import {
+  Compass,
+  Flame,
+  Home,
+  LogOut,
+  MessageSquare,
+  Package,
+  ShieldCheck,
+  Sparkles,
+  User,
+} from 'lucide-react'
 import { api, getStoredToken, setStoredToken } from './lib/api'
 import { useI18n } from './i18n'
 import { formatIstClock } from './lib/ledger'
 import { AuthPage } from './components/AuthPage'
-import type { OrbitDishItem } from './components/ChefOrbitHome'
 import { GenieIntro } from './components/GenieIntro'
 import { LanguageSwitcher } from './components/LanguageSwitcher'
-import type { CartSummary, Profile } from './types'
+import type { CartSummary, Profile, Restaurant } from './types'
 
-const ChefOrbitHome = lazy(() =>
-  import('./components/ChefOrbitHome').then((m) => ({ default: m.ChefOrbitHome })),
+const MarketplaceHome = lazy(() =>
+  import('./components/MarketplaceHome').then((m) => ({ default: m.MarketplaceHome })),
 )
 const DiscoverPage = lazy(() =>
   import('./components/DiscoverPage').then((m) => ({ default: m.DiscoverPage })),
@@ -29,7 +38,7 @@ const ProfilePage = lazy(() =>
 function RouteSkeleton() {
   return (
     <div className="mx-auto max-w-6xl space-y-4 p-4 md:p-6" aria-busy="true" aria-label="Loading view">
-      <div className="h-9 w-56 animate-pulse rounded-lg bg-surface-raised" />
+      <div className="h-9 w-56 animate-pulse rounded-xl bg-surface-raised" />
       <div className="grid gap-4 md:grid-cols-3">
         <div className="h-44 animate-pulse rounded-2xl border border-steel bg-surface" />
         <div className="h-44 animate-pulse rounded-2xl border border-steel bg-surface" />
@@ -120,14 +129,15 @@ export function App() {
   const [hasToken, setHasToken] = useState<boolean>(() => Boolean(getStoredToken()))
   const [playIntroSequence, setPlayIntroSequence] = useState<boolean>(false)
   const [pendingChatDraft, setPendingChatDraft] = useState<string>('')
+  const [pendingRestaurantId, setPendingRestaurantId] = useState<string | null>(null)
   const [view, setView] = useState<View>('home')
   const [profile, setProfile] = useState<Profile | null>(null)
   const [cart, setCart] = useState<CartSummary | null>(null)
   const [istTime, setIstTime] = useState(() => formatIstClock())
 
   useEffect(() => {
-    const t = setInterval(() => setIstTime(formatIstClock()), 1000)
-    return () => clearInterval(t)
+    const timer = setInterval(() => setIstTime(formatIstClock()), 1000)
+    return () => clearInterval(timer)
   }, [])
 
   const bootstrap = useCallback(async (fromFreshLogin = false) => {
@@ -182,25 +192,23 @@ export function App() {
     setPlayIntroSequence(false)
   }, [profile])
 
-  const handleSkipHome = useCallback(() => {
-    if (profile) markChefSequenceSeen(profile.user_id)
-    setPlayIntroSequence(false)
-    setView('chat')
-  }, [profile])
-
-  const handleSelectOrbitDish = useCallback(
-    (item: OrbitDishItem) => {
+  const handleAskGenie = useCallback(
+    (prefill?: string) => {
       if (profile) markChefSequenceSeen(profile.user_id)
       setPlayIntroSequence(false)
-      setPendingChatDraft(
-        `I'd like to order ${item.dishName} from ${item.restaurantName} (${item.city})`,
-      )
+      if (prefill) setPendingChatDraft(prefill)
       setView('chat')
     },
     [profile],
   )
 
+  const handleOpenRestaurant = useCallback((r: Restaurant) => {
+    setPendingRestaurantId(r.id)
+    setView('discover')
+  }, [])
+
   const handleDraftConsumed = useCallback(() => setPendingChatDraft(''), [])
+  const handleRestaurantConsumed = useCallback(() => setPendingRestaurantId(null), [])
 
   useEffect(() => {
     if (!profile) return
@@ -229,6 +237,7 @@ export function App() {
     setCart(null)
     setPlayIntroSequence(false)
     setPendingChatDraft('')
+    setPendingRestaurantId(null)
     setView('home')
     if (window.location.pathname !== '/') {
       window.history.replaceState({}, '', '/')
@@ -246,8 +255,8 @@ export function App() {
 
   if (!profile) {
     return (
-      <div className="tabular-mono flex min-h-screen items-center justify-center bg-canvas text-xs uppercase tracking-[0.12em] text-bone-dim">
-        Booting Kitchen Core...
+      <div className="tabular-mono flex min-h-screen items-center justify-center bg-canvas text-xs uppercase tracking-[0.12em] text-bone-muted">
+        Loading Twiggy Genie...
       </div>
     )
   }
@@ -266,15 +275,15 @@ export function App() {
         <GenieIntro imageSrc="/images/biryani-1.jpg" onDone={handleSequenceComplete} />
       )}
       <div className="min-h-screen bg-canvas text-bone">
-        {/* Industrial Top Strip: IST Clock, Diet/Allergy Pills & /mcp Status */}
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-steel bg-surface/95 px-2.5 backdrop-blur sm:px-4">
+        {/* Warm White Sticky Top Navigation */}
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-steel bg-surface/95 px-2.5 shadow-sm backdrop-blur sm:px-5">
           <div className="flex min-w-0 items-center gap-3">
             <button
               onClick={() => setView('home')}
               aria-label={t('brand')}
               className="flex shrink-0 items-center gap-2"
             >
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-molten/60 bg-molten-soft text-molten">
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-molten text-white shadow-sm">
                 <Flame className="h-4 w-4" />
               </div>
               <span className="hidden font-display text-lg font-bold leading-none text-bone sm:inline">
@@ -283,19 +292,19 @@ export function App() {
             </button>
 
             <div className="hidden items-center gap-1.5 border-l border-steel pl-3 md:flex">
-              <span className="tabular-mono inline-flex items-center gap-1.5 rounded border border-steel bg-canvas px-2 py-0.5 text-[10px] text-bone-muted">
+              <span className="tabular-mono inline-flex items-center gap-1.5 rounded-full bg-surface-raised px-2.5 py-0.5 text-[10px] font-medium text-bone-muted">
                 IST {istTime}
               </span>
-              <span className="industrial-stamp rounded border border-emeraldv/45 bg-emeraldv-soft px-2 py-0.5 text-[9px] font-bold text-emeraldv">
+              <span className="industrial-stamp rounded-full bg-emeraldv-soft px-2.5 py-0.5 text-[9px] font-bold text-emeraldv">
                 {profile.diet}
               </span>
               {profile.allergens.length > 0 && (
-                <span className="industrial-stamp rounded border border-hazard/45 bg-hazard-soft px-2 py-0.5 text-[9px] font-bold text-hazard">
+                <span className="industrial-stamp rounded-full bg-hazard-soft px-2.5 py-0.5 text-[9px] font-bold text-hazard">
                   NO {profile.allergens.join('/')}
                 </span>
               )}
-              <span className="tabular-mono hidden items-center gap-1 rounded border border-emeraldv/35 bg-canvas px-2 py-0.5 text-[9px] text-emeraldv xl:inline-flex">
-                <ShieldCheck className="h-3 w-3" /> /mcp ARMED
+              <span className="tabular-mono hidden items-center gap-1 rounded-full bg-emeraldv-soft px-2.5 py-0.5 text-[9px] font-semibold text-emeraldv xl:inline-flex">
+                <ShieldCheck className="h-3 w-3" /> Safe Guard
               </span>
             </div>
           </div>
@@ -308,10 +317,10 @@ export function App() {
                 title={n.label}
                 aria-label={n.label}
                 aria-current={view === n.id ? 'page' : undefined}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-1.5 py-1.5 text-[11px] font-semibold tracking-[0.03em] transition sm:px-2.5 ${
+                className={`inline-flex items-center gap-1.5 rounded-xl px-2 py-1.5 text-xs font-semibold transition sm:px-3 ${
                   view === n.id
-                    ? 'border-molten bg-molten text-canvas'
-                    : 'border-transparent text-bone-muted hover:border-steel hover:bg-canvas hover:text-bone'
+                    ? 'bg-molten text-white shadow-sm'
+                    : 'text-bone-muted hover:bg-surface-raised hover:text-bone'
                 }`}
               >
                 <n.icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -323,7 +332,7 @@ export function App() {
               onClick={handleLogout}
               title={t('logout')}
               aria-label={t('logout')}
-              className="ml-0.5 rounded-lg border border-transparent p-1.5 text-bone-muted hover:border-crimsonv/50 hover:text-crimsonv"
+              className="ml-0.5 rounded-xl p-1.5 text-bone-muted hover:bg-crimsonv-soft hover:text-crimsonv"
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -333,13 +342,10 @@ export function App() {
         <main>
           <Suspense fallback={<RouteSkeleton />}>
             {view === 'home' && (
-              <ChefOrbitHome
+              <MarketplaceHome
                 profile={profile}
-                playIntroSequence={false}
-                onSequenceComplete={() => {}}
-                onSelectDish={handleSelectOrbitDish}
-                onAskGenie={handleSkipHome}
-                onSkip={handleSkipHome}
+                onOpenRestaurant={handleOpenRestaurant}
+                onAskGenie={handleAskGenie}
               />
             )}
             {view === 'chat' && (
@@ -347,16 +353,39 @@ export function App() {
                 profile={profile}
                 cart={cart}
                 onCartUpdated={setCart}
-                onNavigate={(t) => setView(t)}
+                onNavigate={(tab) => setView(tab)}
                 initialDraft={pendingChatDraft}
                 onDraftConsumed={handleDraftConsumed}
               />
             )}
-            {view === 'discover' && <DiscoverPage defaultCity={profile.city} onCartUpdated={setCart} />}
+            {view === 'discover' && (
+              <DiscoverPage
+                defaultCity={profile.city}
+                cart={cart}
+                onCartUpdated={setCart}
+                initialRestaurantId={pendingRestaurantId}
+                onInitialRestaurantConsumed={handleRestaurantConsumed}
+                onOpenCartPreview={() => setView('chat')}
+              />
+            )}
             {view === 'orders' && <OrdersPage />}
             {view === 'profile' && <ProfilePage profile={profile} onUpdated={setProfile} />}
           </Suspense>
         </main>
+
+        {/* Global floating "Ask Genie" pill visible on every non-chat page */}
+        {view !== 'chat' && (
+          <button
+            type="button"
+            data-testid="global-ask-genie-fab"
+            onClick={() => handleAskGenie()}
+            className={`fixed right-4 z-30 inline-flex items-center gap-2 rounded-full bg-molten px-4 py-3 text-xs font-bold text-white shadow-fab transition hover:-translate-y-0.5 hover:bg-molten-dark sm:right-6 ${
+              view === 'discover' && cart && cart.items.length > 0 ? 'bottom-20' : 'bottom-5'
+            }`}
+          >
+            <Sparkles className="h-4 w-4" /> Ask Genie
+          </button>
+        )}
       </div>
     </MotionConfig>
   )

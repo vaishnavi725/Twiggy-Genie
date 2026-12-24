@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, RefreshCw, XCircle } from 'lucide-react'
+import { RefreshCw, XCircle } from 'lucide-react'
 import { api } from '../lib/api'
 import { useI18n } from '../i18n'
+import { CookingTracker } from './CookingTracker'
 import type { OrderRecord } from '../types'
-
-const STEPS = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED']
 
 export function OrdersPage() {
   const { t } = useI18n()
@@ -40,25 +39,25 @@ export function OrdersPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4 p-4 md:p-6">
-      <div className="flex items-end justify-between border-b border-steel pb-3">
+    <div className="mx-auto max-w-4xl space-y-5 px-4 pb-24 pt-5 sm:px-6 md:pt-7">
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-steel pb-3">
         <div>
-          <div className="tabular-mono text-[10px] uppercase tracking-[0.12em] text-bone-dim">
-            Dispatch Telemetry
+          <div className="tabular-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-molten">
+            Live Order Status
           </div>
           <h1 className="font-display text-3xl font-bold text-bone">{t('ordersTitle')}</h1>
           <p className="text-xs text-bone-muted">{t('ordersSubtitle')}</p>
         </div>
         <button
           onClick={load}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-steel bg-surface px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-bone hover:border-molten"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-steel bg-surface px-3.5 py-2 text-xs font-semibold text-bone shadow-sm hover:border-molten hover:text-molten"
         >
           <RefreshCw className="h-3.5 w-3.5" /> {t('refresh')}
         </button>
       </div>
 
       {error && (
-        <div className="rounded-lg border border-crimsonv/60 bg-crimsonv-soft p-3 text-xs font-medium text-crimsonv">
+        <div className="rounded-xl border border-crimsonv/40 bg-crimsonv-soft p-3 text-xs font-medium text-crimsonv">
           {error}
         </div>
       )}
@@ -69,81 +68,61 @@ export function OrdersPage() {
           {[0, 1].map((i) => (
             <div
               key={i}
-              className="h-36 animate-pulse rounded-2xl border border-steel bg-surface"
+              className="h-52 animate-pulse rounded-2xl border border-steel bg-surface"
             />
           ))}
         </div>
       ) : orders.length === 0 ? (
-        <div className="rounded-xl border border-steel bg-surface p-6 text-xs text-bone-dim">
+        <div className="rounded-2xl border border-dashed border-steel bg-surface p-10 text-center text-sm text-bone-muted">
           {t('noOrders')}
         </div>
       ) : (
         orders.map((o) => {
-          const stepIdx = STEPS.indexOf(o.status)
           const cancellable = o.status === 'PLACED' || o.status === 'ACCEPTED'
           return (
-            <div key={o.id} className="rounded-2xl border border-steel bg-surface p-5 shadow-panel">
-              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-steel pb-3">
+            <article
+              key={o.id}
+              className="space-y-4 rounded-3xl border border-steel bg-surface p-5 shadow-panel"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <div className="font-display text-xl font-bold text-bone">{o.restaurant_name}</div>
                   <div className="tabular-mono text-[10px] text-bone-dim">{o.id}</div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`industrial-stamp rounded px-2.5 py-1 text-[10px] font-bold ${
-                      o.status === 'CANCELLED'
-                        ? 'border border-crimsonv/60 bg-crimsonv-soft text-crimsonv'
-                        : 'border border-emeraldv/60 bg-emeraldv-soft text-emeraldv'
-                    }`}
+                {cancellable && (
+                  <button
+                    onClick={() => handleCancel(o.id)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-crimsonv/40 bg-crimsonv-soft px-3 py-1.5 text-xs font-semibold text-crimsonv hover:bg-crimsonv hover:text-white"
                   >
-                    {o.status}
-                  </span>
-                  {cancellable && (
-                    <button
-                      onClick={() => handleCancel(o.id)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-crimsonv/60 px-2.5 py-1 text-[11px] font-semibold text-crimsonv hover:bg-crimsonv-soft"
-                    >
-                      <XCircle className="h-3.5 w-3.5" /> {t('cancel')}
-                    </button>
-                  )}
-                </div>
+                    <XCircle className="h-3.5 w-3.5" /> {t('cancel')}
+                  </button>
+                )}
               </div>
 
-              {o.status !== 'CANCELLED' && (
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {STEPS.map((s, i) => (
-                    <div
-                      key={s}
-                      className={`tabular-mono flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-semibold ${
-                        i <= stepIdx
-                          ? 'border-emeraldv/60 bg-emeraldv-soft text-emeraldv'
-                          : 'border-steel bg-canvas text-bone-dim'
-                      }`}
-                    >
-                      {i <= stepIdx && <CheckCircle2 className="h-3 w-3" />} {s.replace(/_/g, ' ')}
-                    </div>
-                  ))}
-                </div>
-              )}
+              <CookingTracker
+                status={o.status}
+                etaMinutes={o.eta_minutes}
+                restaurantName={o.restaurant_name}
+              />
 
-              <div className="mt-4 space-y-1 text-xs text-bone-muted">
+              <div className="space-y-1.5 text-xs text-bone-muted">
                 {o.items.map((it) => (
                   <div key={it.dish_id} className="flex justify-between">
                     <span>
-                      <span className="tabular-mono text-bone">{it.quantity}×</span> {it.name}
+                      <span className="tabular-mono font-semibold text-bone">{it.quantity}×</span>{' '}
+                      {it.name}
                     </span>
-                    <span className="tabular-mono text-bone">₹{it.line_total}</span>
+                    <span className="tabular-mono font-semibold text-bone">₹{it.line_total}</span>
                   </div>
                 ))}
-                <div className="receipt-rule flex justify-between pt-2 font-semibold text-bone">
+                <div className="receipt-rule flex justify-between pt-2.5 text-sm font-bold text-bone">
                   <span>
-                    Total (incl. <span className="tabular-mono">₹{o.delivery_fee}</span> delivery) • ETA ~
-                    <span className="tabular-mono">{o.eta_minutes}m</span>
+                    Total (incl. <span className="tabular-mono">₹{o.delivery_fee}</span> delivery)
                   </span>
                   <span className="tabular-mono text-emeraldv">₹{o.total_amount}</span>
                 </div>
               </div>
-            </div>
+            </article>
           )
         })
       )}
