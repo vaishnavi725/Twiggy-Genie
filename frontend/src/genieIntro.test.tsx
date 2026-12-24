@@ -1,50 +1,44 @@
 import '@testing-library/jest-dom/vitest'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GenieIntro } from './components/GenieIntro'
 
-describe('GenieIntro full-screen food hero', () => {
+describe('GenieIntro word-reveal canvas intro', () => {
   afterEach(() => {
-    vi.useRealTimers()
     vi.restoreAllMocks()
   })
 
-  it('renders headline, subline, immediate Order Now and Skip controls', () => {
+  it('renders canvas intro with immediate Order Now → and Skip controls that dispatch intro:done', () => {
     const onDone = vi.fn()
     const onOrderNow = vi.fn()
+    const onIntroDoneEvent = vi.fn()
+    window.addEventListener('intro:done', onIntroDoneEvent)
+
     render(<GenieIntro onDone={onDone} onOrderNow={onOrderNow} />)
 
-    expect(screen.getByRole('heading', { name: 'Twiggy Genie' })).toBeInTheDocument()
-    expect(screen.getByText("Tell me what you're craving.")).toBeInTheDocument()
+    expect(screen.getByTestId('genie-intro-overlay')).toHaveAttribute('data-still-mode', 'false')
+    expect(screen.getByRole('img', { name: 'Twiggy Genie food intro' })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Order Now' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Order Now →' }))
     expect(onOrderNow).toHaveBeenCalledTimes(1)
+    expect(onIntroDoneEvent).toHaveBeenCalledTimes(1)
 
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
     expect(onDone).toHaveBeenCalledTimes(1)
+    expect(onIntroDoneEvent).toHaveBeenCalledTimes(2)
+
+    window.removeEventListener('intro:done', onIntroDoneEvent)
   })
 
-  it('cycles across all 4 food scenes every ~2.5 seconds', () => {
-    vi.useFakeTimers()
-    render(<GenieIntro onDone={() => {}} />)
+  it('falls back to onDone when Order Now → is clicked without onOrderNow handler', () => {
+    const onDone = vi.fn()
+    render(<GenieIntro onDone={onDone} />)
 
-    const overlay = screen.getByTestId('genie-intro-overlay')
-    expect(overlay).toHaveAttribute('data-active-scene', '0')
-
-    act(() => { vi.advanceTimersByTime(2500) })
-    expect(overlay).toHaveAttribute('data-active-scene', '1')
-
-    act(() => { vi.advanceTimersByTime(2500) })
-    expect(overlay).toHaveAttribute('data-active-scene', '2')
-
-    act(() => { vi.advanceTimersByTime(2500) })
-    expect(overlay).toHaveAttribute('data-active-scene', '3')
-
-    act(() => { vi.advanceTimersByTime(2500) })
-    expect(overlay).toHaveAttribute('data-active-scene', '0')
+    fireEvent.click(screen.getByRole('button', { name: 'Order Now →' }))
+    expect(onDone).toHaveBeenCalledTimes(1)
   })
 
-  it('shows a still photo when prefers-reduced-motion is enabled', () => {
+  it('enables still mode when prefers-reduced-motion is enabled', () => {
     vi.stubGlobal('matchMedia', () => ({
       matches: true,
       addListener: () => {},

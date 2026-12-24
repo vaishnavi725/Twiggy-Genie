@@ -67,10 +67,6 @@ export function pathForView(view: View): string {
   return view === 'home' ? '/' : `/${view}`
 }
 
-function introKeyForUser(userId: string): string {
-  return `twiggy_genie_chef_intro_seen:${userId}`
-}
-
 function viewKeyForUser(userId: string): string {
   return `twiggy_genie_active_view:${userId}`
 }
@@ -97,28 +93,6 @@ function clearStoredUiState(userId: string | undefined): void {
   try {
     window.sessionStorage.removeItem(viewKeyForUser(userId))
     window.sessionStorage.removeItem(`twiggy_genie_active_conv:${userId}`)
-  } catch {
-    // ignore storage restriction
-  }
-}
-
-function shouldPlayChefSequence(userId: string): boolean {
-  if (typeof window === 'undefined') return false
-  const isDeepLink =
-    window.location.pathname !== '/' ||
-    window.location.search.length > 0 ||
-    window.location.hash.length > 0
-  if (isDeepLink) return false
-  try {
-    return window.sessionStorage.getItem(introKeyForUser(userId)) !== '1'
-  } catch {
-    return false
-  }
-}
-
-function markChefSequenceSeen(userId: string): void {
-  try {
-    window.sessionStorage.setItem(introKeyForUser(userId), '1')
   } catch {
     // ignore storage restriction
   }
@@ -158,7 +132,7 @@ export function App() {
         setView(targetView)
         writeStoredView(me.user_id, targetView)
       } else if (fromFreshLogin) {
-        setPlayIntroSequence(shouldPlayChefSequence(me.user_id))
+        setPlayIntroSequence(true)
         setView('home')
         writeStoredView(me.user_id, 'home')
       } else {
@@ -188,19 +162,14 @@ export function App() {
   )
 
   const handleSequenceComplete = useCallback(() => {
-    if (profile) markChefSequenceSeen(profile.user_id)
     setPlayIntroSequence(false)
-  }, [profile])
+  }, [])
 
-  const handleAskGenie = useCallback(
-    (prefill?: string) => {
-      if (profile) markChefSequenceSeen(profile.user_id)
-      setPlayIntroSequence(false)
-      if (prefill) setPendingChatDraft(prefill)
-      setView('chat')
-    },
-    [profile],
-  )
+  const handleAskGenie = useCallback((prefill?: string) => {
+    setPlayIntroSequence(false)
+    if (prefill) setPendingChatDraft(prefill)
+    setView('chat')
+  }, [])
 
   const handleOpenRestaurant = useCallback((r: Restaurant) => {
     setPendingRestaurantId(r.id)

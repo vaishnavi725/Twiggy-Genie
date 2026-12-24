@@ -1,233 +1,342 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
-const HERO_SCENES = [
-  { src: '/images/hero-pizza.jpg', delay: '0.0s' },
-  { src: '/images/chinese-1.jpg', delay: '2.5s' },
-  { src: '/images/desserts-3.jpg', delay: '5.0s' },
-  { src: '/images/street-food-1.jpg', delay: '7.5s' },
+const WORD = 'GENIE'
+const SLIDE_ORDER = [0, 1, 2, 3, 4]
+const INTRO_IMAGES = [
+  '/images/biryani-1.jpg',
+  '/images/hero-pizza.jpg',
+  '/images/chinese-1.jpg',
+  '/images/desserts-3.jpg',
+  '/images/street-food-1.jpg',
 ]
 
-function isSlowNetwork(): boolean {
-  if (typeof navigator === 'undefined') return false
-  const conn = (navigator as Navigator & {
-    connection?: { saveData?: boolean; effectiveType?: string }
-  }).connection
-  if (!conn) return false
-  if (conn.saveData) return true
-  return conn.effectiveType === 'slow-2g' || conn.effectiveType === '2g'
-}
+const clamp = (v: number) => Math.min(1, Math.max(0, v))
 
 function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || !window.matchMedia) return false
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
+function isImageReady(img: HTMLImageElement | undefined): img is HTMLImageElement {
+  return Boolean(img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0)
+}
+
 interface Props {
-  imageSrc?: string
   onDone: () => void
   onOrderNow?: () => void
 }
 
 /**
- * Full-screen post-login Twiggy Genie Hero:
- * - 10s crossfading 4-scene food slideshow (pizza, noodles, dessert, puri; 0 MB video)
- * - Original stovetop SVG cooking animation (knob -> gas flame -> oil pour -> drop -> spin -> steam)
- * - 4-step rotating status captions, italic "Twiggy Genie", "Tell me what you're craving.",
- *   immediate "Order Now" button (opens Genie chat), and once-per-session "Skip" link.
- * - Falls back to still photo & final caption on slow networks or prefers-reduced-motion.
+ * Full-screen post-login canvas intro converted from genie-words.html.
+ * Loads illustrative CC-licensed food photos from /images/ instead of base64.
+ * Exact timing:
+ * - 0.2s–2.3s: letter-by-letter photo-masked "GENIE" reveal with spinning circular food badges
+ * - 2.0s–2.8s: subtle zoom-in on the masked word
+ * - 2.8s–4.4s: exponential zoom through the letter "I"
+ * - 3.9s+: crossfading 2.2s food slideshow with "Twiggy" / "Genie" title reveal
+ * - Reduced motion: static frame at t = 2.4s
  */
 export function GenieIntro({ onDone, onOrderNow }: Props) {
-  const [stillMode] = useState<boolean>(() => prefersReducedMotion() || isSlowNetwork())
-  const [activeIndex, setActiveIndex] = useState(0)
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const [stillMode] = useState<boolean>(() => prefersReducedMotion())
 
-  // Silently preload background slides without blocking controls
   useEffect(() => {
-    if (stillMode) return
-    HERO_SCENES.slice(1).forEach((s) => {
-      const img = new Image()
-      img.decoding = 'async'
-      img.src = s.src
+    const cv = canvasRef.current
+    if (!cv) return
+    let c: CanvasRenderingContext2D | null = null
+    try {
+      c = cv.getContext('2d')
+    } catch {
+      c = null
+    }
+    if (!c) return
+
+    const layer = document.createElement('canvas')
+    let m: CanvasRenderingContext2D | null = null
+    try {
+      m = layer.getContext('2d')
+    } catch {
+      m = null
+    }
+
+    let W = 0
+    let H = 0
+    let start: number | null = null
+    let rafId = 0
+    let disposed = false
+    let readyToStart = false
+
+    const size = () => {
+      W = cv.width = window.innerWidth
+      H = cv.height = window.innerHeight
+      layer.width = W
+      layer.height = H
+      if (stillMode && !disposed) {
+        drawFrame(performance.now())
+      }
+    }
+
+    const cover = (
+      img: HTMLImageElement | undefined,
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      z: number,
+    ) => {
+      if (!c || !isImageReady(img)) return
+      const s = Math.max(w / img.width, h / img.height) * z
+      c.drawImage(
+        img,
+        x + (w - img.width * s) / 2,
+        y + (h - img.height * s) / 2,
+        img.width * s,
+        img.height * s,
+      )
+    }
+
+    const pics: HTMLImageElement[] = []
+
+    const drawFrame = (now: number) => {
+      if (disposed || !c) return
+      c.setTransform(1, 0, 0, 1, 0, 0)
+      c.globalAlpha = 1
+      c.fillStyle = '#000'
+      c.fillRect(0, 0, W, H)
+
+      if (!readyToStart) return
+
+      if (start === null) start = now
+      const t = stillMode ? 2.4 : (now - start) / 1000
+      const fs = Math.min(W / 4.2, H / 2.6)
+      c.font = `900 ${fs}px "Arial Black",Arial,sans-serif`
+
+      const letters = [...WORD]
+      const wd = letters.map((l) => c!.measureText(l).width)
+      const totalWidth = wd.reduce((a, b) => a + b, 0)
+      const x0 = (W - totalWidth) / 2
+      const metrics = c.measureText('I')
+      const cap = metrics.actualBoundingBoxAscent > 0 ? metrics.actualBoundingBoxAscent : fs * 0.72
+      const base = H / 2 + cap / 2
+
+      const z = clamp((t - 2.8) / 1.6)
+      const scale = Math.pow(90, z * z)
+      const px = x0 + wd[0] + wd[1] + wd[2] + wd[3] / 2
+      const py = H / 2
+
+      if (t < 4.4 && m) {
+        const sc = (1 + 0.12 * clamp((t - 2) / 0.8)) * scale
+        const cx = px + (W / 2 - px) * z
+
+        m.setTransform(1, 0, 0, 1, 0, 0)
+        m.globalCompositeOperation = 'source-over'
+        m.clearRect(0, 0, W, H)
+        m.translate(cx, py)
+        m.scale(sc, sc)
+        m.translate(-px, -py)
+        m.font = c.font
+        m.fillStyle = '#fff'
+
+        let x = x0
+        let fly: { i: number; p: number; x: number } | null = null
+        letters.forEach((l, i) => {
+          const p = clamp((t - 0.2 - i * 0.42) / 0.42)
+          if (p > 0) {
+            m!.save()
+            m!.beginPath()
+            m!.rect(x - fs * 0.05, base - cap * p - 1, wd[i] + fs * 0.1, cap * p + fs * 0.05)
+            m!.clip()
+            m!.fillText(l, x, base)
+            m!.restore()
+            if (p < 1) fly = { i, p, x: x + wd[i] / 2 }
+          }
+          x += wd[i]
+        })
+
+        m.setTransform(1, 0, 0, 1, 0, 0)
+        m.globalCompositeOperation = 'source-in'
+        const img = pics[0]
+        if (isImageReady(img)) {
+          const s = Math.max(W / img.width, H / img.height) * 1.05
+          m.drawImage(
+            img,
+            (W - img.width * s) / 2,
+            (H - img.height * s) / 2,
+            img.width * s,
+            img.height * s,
+          )
+        } else {
+          m.fillStyle = '#ff5a1f'
+          m.fillRect(0, 0, W, H)
+        }
+
+        c.drawImage(layer, 0, 0)
+
+        if (fly) {
+          const badge = fly as { i: number; p: number; x: number }
+          const r = fs * 0.22
+          const f = pics[1 + (badge.i % 4)]
+          if (isImageReady(f)) {
+            c.save()
+            c.translate(badge.x, base - cap - r * 1.5 - (1 - badge.p) * H * 0.12)
+            c.rotate(badge.p * 4)
+            c.beginPath()
+            c.arc(0, 0, r, 0, 7)
+            c.clip()
+            c.globalAlpha = 0.85
+            cover(f, -r, -r, 2 * r, 2 * r, 1)
+            c.restore()
+            c.globalAlpha = 1
+          }
+        }
+      }
+
+      if (t > 3.9) {
+        const u = t - 3.9
+        const k = Math.floor(u / 2.2)
+        const f = (u % 2.2) / 2.2
+        const at = (n: number) => pics[SLIDE_ORDER[n % SLIDE_ORDER.length]]
+
+        c.globalAlpha = clamp(u / 0.5)
+        cover(at(k), 0, 0, W, H, 1 + 0.12 * f)
+        if (f > 0.75) {
+          c.globalAlpha = (f - 0.75) * 4
+          cover(at(k + 1), 0, 0, W, H, 1)
+        }
+        c.globalAlpha = clamp(u / 0.5)
+        c.fillStyle = '#0007'
+        c.fillRect(0, 0, W, H)
+
+        c.fillStyle = '#fff'
+        c.textAlign = 'center'
+        ;['Twiggy', 'Genie'].forEach((w, i) => {
+          const p = clamp((u - 0.3 - i * 0.45) / 0.5)
+          const s = Math.min(W / 8, H / 8, 72)
+          c!.globalAlpha = p
+          c!.font = `900 ${s}px "Arial Black",Arial`
+          c!.fillText(w, W / 2, H / 2 + (i - 0.3) * s * 1.25 + (1 - p) * 30)
+        })
+        c.textAlign = 'left'
+        c.globalAlpha = 1
+      }
+    }
+
+    const frame = (now: number) => {
+      if (disposed) return
+      drawFrame(now)
+      if (!stillMode) {
+        rafId = window.requestAnimationFrame(frame)
+      }
+    }
+
+    window.addEventListener('resize', size)
+    size()
+
+    const loadPromises = INTRO_IMAGES.map(
+      (src) =>
+        new Promise<HTMLImageElement>((resolve) => {
+          const img = new Image()
+          img.decoding = 'async'
+          img.onload = () => resolve(img)
+          img.onerror = () => resolve(img)
+          img.src = src
+        }),
+    )
+
+    void Promise.all(loadPromises).then((loaded) => {
+      if (disposed) return
+      pics.push(...loaded)
+      readyToStart = true
+      if (stillMode) {
+        drawFrame(performance.now())
+      } else {
+        rafId = window.requestAnimationFrame(frame)
+      }
     })
-  }, [stillMode])
 
-  // Track active slide index for accessibility / tests
-  useEffect(() => {
-    if (stillMode) return
-    const timer = window.setInterval(() => {
-      setActiveIndex((prev) => (prev + 1) % HERO_SCENES.length)
-    }, 2500)
-    return () => window.clearInterval(timer)
+    return () => {
+      disposed = true
+      window.removeEventListener('resize', size)
+      if (rafId) window.cancelAnimationFrame(rafId)
+    }
   }, [stillMode])
 
   const handleOrder = () => {
+    window.dispatchEvent(new Event('intro:done'))
     if (onOrderNow) onOrderNow()
     else onDone()
   }
 
+  const handleSkip = () => {
+    window.dispatchEvent(new Event('intro:done'))
+    onDone()
+  }
+
   return (
-    <main
-      id="hero"
+    <div
+      id="intro"
       data-testid="genie-intro-overlay"
       data-still-mode={stillMode ? 'true' : 'false'}
-      data-active-scene={activeIndex}
-      className="fixed inset-0 z-[9999] overflow-hidden bg-[#111] text-white"
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 9999,
+        background: '#000',
+        fontFamily: 'system-ui, sans-serif',
+      }}
     >
-      {/* 4-scene 10s crossfade background */}
-      {HERO_SCENES.map((scene, idx) => (
-        <div
-          key={scene.src}
-          aria-hidden="true"
-          className={`absolute inset-0 bg-cover bg-center ${
-            stillMode
-              ? idx === 0
-                ? 'opacity-100'
-                : 'opacity-0'
-              : `opacity-0 tg-hero-slide ${idx === 0 ? 'tg-hero-slide-first' : ''}`
-          }`}
-          style={{
-            backgroundImage: `url(${scene.src})`,
-            animationDelay: scene.delay,
-          }}
-        />
-      ))}
-
-      {/* Dark scrim */}
-      <div
-        aria-hidden="true"
-        className="absolute inset-0"
-        style={{ background: 'linear-gradient(#0006, #000a)' }}
+      <canvas
+        ref={canvasRef}
+        role="img"
+        aria-label="Twiggy Genie food intro"
+        style={{ width: '100%', height: '100%', display: 'block' }}
       />
-
-      {/* Centered content */}
-      <div className="relative flex h-full flex-col items-center justify-center px-5 text-center">
-        {/* Original stovetop SVG cooking sequence */}
-        <svg
-          className="tg-cook"
-          viewBox="0 0 300 225"
-          role="img"
-          aria-label="Animated stovetop cooking sequence"
-        >
-          {/* Rising steam */}
-          <g className={stillMode ? 'opacity-100' : 'tg-steam-grp'}>
-            <path
-              className={stillMode ? 'opacity-40' : 'tg-st'}
-              d="M124 102 C118 86, 130 70, 124 54"
-              fill="none"
-              stroke="#fff"
-              strokeWidth="4"
-              strokeLinecap="round"
-            />
-            <path
-              className={stillMode ? 'opacity-40' : 'tg-st tg-st-2'}
-              d="M150 96 C144 78, 156 62, 150 44"
-              fill="none"
-              stroke="#fff"
-              strokeWidth="4"
-              strokeLinecap="round"
-            />
-            <path
-              className={stillMode ? 'opacity-40' : 'tg-st tg-st-3'}
-              d="M176 102 C170 86, 182 70, 176 54"
-              fill="none"
-              stroke="#fff"
-              strokeWidth="4"
-              strokeLinecap="round"
-            />
-          </g>
-
-          {/* Oil bottle tipping + pouring */}
-          <g className={stillMode ? '' : 'tg-bottle'}>
-            <rect x="46" y="42" width="28" height="44" rx="7" fill="#facc15" stroke="#fff" strokeWidth="2.5" />
-            <rect x="54" y="28" width="12" height="16" rx="3" fill="#fde047" stroke="#fff" strokeWidth="2" />
-            <rect x="56" y="22" width="8" height="6" rx="1.5" fill="#ff5a1f" />
-          </g>
-          <path
-            className={stillMode ? 'opacity-0' : 'tg-pour'}
-            pathLength="1"
-            d="M104 68 Q128 96 146 130"
-            fill="none"
-            stroke="#facc15"
-            strokeWidth="4"
-            strokeLinecap="round"
-          />
-
-          {/* Stove base + rotating knob */}
-          <rect x="74" y="176" width="152" height="42" rx="10" fill="#222" stroke="#555" strokeWidth="2.5" />
-          <g className={stillMode ? '' : 'tg-knob'}>
-            <circle cx="150" cy="198" r="14" fill="#3a3a3a" stroke="#fff" strokeWidth="2" />
-            <line x1="150" y1="198" x2="150" y2="186" stroke="#ff5a1f" strokeWidth="3.5" strokeLinecap="round" />
-          </g>
-          <rect x="92" y="168" width="116" height="8" rx="4" fill="#444" />
-
-          {/* Gas burner flames */}
-          <g className={stillMode ? '' : 'tg-gas'}>
-            <path d="M108 168 Q114 146 121 168" fill="#38bdf8" />
-            <path d="M124 168 Q132 140 140 168" fill="#ff5a1f" />
-            <path d="M142 168 Q150 136 158 168" fill="#facc15" />
-            <path d="M160 168 Q168 140 176 168" fill="#ff5a1f" />
-            <path d="M179 168 Q186 146 192 168" fill="#38bdf8" />
-          </g>
-
-          {/* Pan + shimmering oil + dropping/spinning ingredients */}
-          <line x1="198" y1="132" x2="262" y2="116" stroke="#181818" strokeWidth="10" strokeLinecap="round" />
-          <line x1="198" y1="132" x2="262" y2="116" stroke="#555" strokeWidth="2.5" strokeLinecap="round" />
-          <ellipse cx="150" cy="134" rx="56" ry="15" fill="#181818" stroke="#666" strokeWidth="2.5" />
-          <path d="M94 134 C94 164, 206 164, 206 134 Z" fill="#2a2a2a" stroke="#666" strokeWidth="2.5" />
-          <ellipse
-            className={stillMode ? 'opacity-80' : 'tg-oil'}
-            cx="150"
-            cy="134"
-            rx="44"
-            ry="8"
-            fill="#facc15"
-          />
-
-          <g className={stillMode ? '' : 'tg-food'}>
-            <g className={stillMode ? '' : 'tg-bit-0'}>
-              <circle cx="132" cy="130" r="8" fill="#ef4444" stroke="#fff" strokeWidth="1.5" />
-            </g>
-            <g className={stillMode ? '' : 'tg-bit-1'}>
-              <circle cx="152" cy="126" r="8.5" fill="#22c55e" stroke="#fff" strokeWidth="1.5" />
-            </g>
-            <g className={stillMode ? '' : 'tg-bit-2'}>
-              <circle cx="169" cy="132" r="7.5" fill="#fb923c" stroke="#fff" strokeWidth="1.5" />
-            </g>
-          </g>
-        </svg>
-
-        {/* 4-stage rotating cooking status */}
-        <p className="tg-hero-status font-medium text-white/90" aria-live="polite">
-          <span>Turning on the burner...</span>
-          <span>Pouring golden oil...</span>
-          <span>Tossing fresh ingredients...</span>
-          <span>Sizzling up your craving!</span>
-        </p>
-
-        <h1 className="m-0 font-display text-[clamp(34px,6vw,56px)] font-extrabold italic leading-tight text-white">
-          Twiggy Genie
-        </h1>
-        <p className="mb-4 mt-2 text-[clamp(18px,3vw,30px)] font-medium text-white/95">
-          Tell me what you&apos;re craving.
-        </p>
+      <nav
+        aria-label="Intro actions"
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          bottom: '8%',
+          display: 'flex',
+          gap: '14px',
+          justifyContent: 'center',
+        }}
+      >
         <button
           type="button"
+          data-go=""
           onClick={handleOrder}
-          className="cursor-pointer rounded-[10px] border-0 bg-[#ff5a1f] px-[30px] py-[14px] text-[18px] font-bold text-white transition hover:-translate-y-0.5 hover:bg-[#e54b14] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          style={{
+            border: 0,
+            borderRadius: '10px',
+            padding: '12px 24px',
+            font: '700 16px system-ui, sans-serif',
+            cursor: 'pointer',
+            background: '#ff5a1f',
+            color: '#fff',
+          }}
         >
-          Order Now
+          Order Now →
         </button>
         <button
           type="button"
-          onClick={onDone}
-          className="mt-[18px] cursor-pointer border-0 bg-transparent text-[14px] font-medium text-white/90 underline underline-offset-4 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          className="skip"
+          data-go=""
+          onClick={handleSkip}
+          style={{
+            border: '1px solid #fff8',
+            borderRadius: '10px',
+            padding: '12px 24px',
+            font: '700 16px system-ui, sans-serif',
+            cursor: 'pointer',
+            background: '#0008',
+            color: '#fff',
+          }}
         >
           Skip
         </button>
-
-        <small className="absolute bottom-[10px] text-[11px] opacity-70">
-          Illustrative CC-licensed food photography · see ATTRIBUTION.md
-        </small>
-      </div>
-    </main>
+      </nav>
+    </div>
   )
 }

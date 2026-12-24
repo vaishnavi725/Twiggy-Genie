@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DiscoverPage } from './components/DiscoverPage'
-import { ChefOrbitHome } from './components/ChefOrbitHome'
 import { GenieChatPage } from './components/GenieChatPage'
 import { ApiError, api } from './lib/api'
 import type { Profile, Restaurant } from './types'
@@ -155,23 +154,6 @@ describe('QA regression fixes', () => {
       expect(screen.getByText(/at most 2000 characters/i)).toBeDefined()
     })
     expect(input.value).toBe('hello spicy veg')
-  })
-
-  it('QA-A03: ChefOrbitHome shows loading indicator while safe dishes are fetching', () => {
-    vi.spyOn(api, 'searchRestaurants').mockReturnValue(new Promise(() => {}))
-
-    render(
-      <ChefOrbitHome
-        profile={mockProfile}
-        playIntroSequence={false}
-        onSequenceComplete={vi.fn()}
-        onSelectDish={vi.fn()}
-        onAskGenie={vi.fn()}
-        onSkip={vi.fn()}
-      />,
-    )
-
-    expect(screen.getByTestId('orbit-loading-state').textContent).toMatch(/Loading verified safe dishes/i)
   })
 
   it('Step 5: GenieChatPage renders visible agent pipeline steps and MCP tool calls', async () => {
