@@ -7,7 +7,7 @@ Production-style AI food-ordering platform with hard backend safety guardrails, 
 - **Health Check:** `https://twiggy-genie-api-vk.fly.dev/health`
 - **Remote MCP (Streamable HTTP, Bearer JWT):** `https://twiggy-genie-api-vk.fly.dev/mcp/`
 - **Database:** Supabase PostgreSQL (`eu-west-1`, default-deny RLS enabled on all 18 tables)
-- **Frontend (Vercel):** *Set `VITE_API_BASE_URL=https://twiggy-genie-api-vk.fly.dev` in Vercel project settings; `frontend/vercel.json` proxies `/api/*`, `/mcp/*`, and `/health`.*
+- **Frontend (Vercel):** `https://twiggy-genie-w6zy.vercel.app/` (uses `frontend/vercel.json` to proxy `/api/*`, `/mcp/*`, and `/health` to Fly.io)
 
 ## Key Features & Improvements
 - **Illustrative Licensed Food Photos:** 24 distinct freely licensed Wikimedia Commons photos (`3` per cuisine across 8 cuisines) stored in `frontend/public/images/` and attributed in [ATTRIBUTION.md](frontend/public/images/ATTRIBUTION.md). Marked as **illustrative** because the supplied dataset has no images.
