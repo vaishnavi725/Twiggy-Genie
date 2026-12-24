@@ -33,3 +33,7 @@ Total freely licensed photos stored locally: **24** (3 distinct photos per cuisi
 | `street-food-1.jpg` | `street-food` | Golgappe in Bhopal 2.jpg | Suyash.dwivedi | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Golgappe_in_Bhopal_2.jpg) |
 | `street-food-2.jpg` | `street-food` | Pav Bhaji – Popular Indian Street Food.png | PrabhatRanaWiki | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Pav_Bhaji_%E2%80%93_Popular_Indian_Street_Food.png) |
 | `street-food-3.jpg` | `street-food` | Bhel puri Snack.jpg | Sandhiya Rangasami | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0) | [Commons](https://commons.wikimedia.org/wiki/File:Bhel_puri_Snack.jpg) |
+| `hero-pizza.jpg` | `hero` | Eq it-na pizza-margherita sep2005 sml.jpg | Valerio Capello at English Wikipedia | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) | [Commons](https://commons.wikimedia.org/wiki/File:Eq_it-na_pizza-margherita_sep2005_sml.jpg) |
+
+> **Full-screen post-login food hero scenes** (`GenieIntro.tsx`, 4 × ~2.5s zoom/pan crossfade, 0 MB video):
+> `hero-pizza.jpg` (pizza), `chinese-1.jpg` (noodles), `desserts-3.jpg` (dessert), `street-food-1.jpg` (puri / golgappe).

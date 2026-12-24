@@ -196,6 +196,23 @@
   scrollbar-width: none;
 }
 
+@keyframes tgHeroZoomA {
+  0% { transform: scale(1.02) translate3d(0%, 0%, 0); }
+  100% { transform: scale(1.14) translate3d(-1.5%, -1%, 0); }
+}
+@keyframes tgHeroZoomB {
+  0% { transform: scale(1.04) translate3d(1.5%, 0%, 0); }
+  100% { transform: scale(1.15) translate3d(-1%, 1.2%, 0); }
+}
+.tg-hero-zoom-a {
+  animation: tgHeroZoomA 3.4s ease-out forwards;
+  will-change: transform;
+}
+.tg-hero-zoom-b {
+  animation: tgHeroZoomB 3.4s ease-out forwards;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

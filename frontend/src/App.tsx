@@ -272,7 +272,10 @@ export function App() {
   return (
     <MotionConfig reducedMotion="user">
       {playIntroSequence && (
-        <GenieIntro imageSrc="/images/biryani-1.jpg" onDone={handleSequenceComplete} />
+        <GenieIntro
+          onDone={handleSequenceComplete}
+          onOrderNow={() => handleAskGenie()}
+        />
       )}
       <div className="min-h-screen bg-canvas text-bone">
         {/* Warm White Sticky Top Navigation */}

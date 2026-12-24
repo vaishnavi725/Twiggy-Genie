@@ -1,205 +1,169 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 
-const WORD = 'GENIE'
-const ZOOM_INDEX = 3 // zoom goes through the letter "I"
-const DEFAULT_IMAGE = '/images/biryani-1.jpg'
+interface Scene {
+  src: string
+  alt: string
+  zoomClass: 'tg-hero-zoom-a' | 'tg-hero-zoom-b'
+}
 
-const clamp = (v: number) => Math.min(1, Math.max(0, v))
+const HERO_SCENES: Scene[] = [
+  { src: '/images/hero-pizza.jpg', alt: 'Margherita pizza', zoomClass: 'tg-hero-zoom-a' },
+  { src: '/images/chinese-1.jpg', alt: 'Indo-Chinese hakka noodles', zoomClass: 'tg-hero-zoom-b' },
+  { src: '/images/desserts-3.jpg', alt: 'Chocolate brownie dessert', zoomClass: 'tg-hero-zoom-a' },
+  { src: '/images/street-food-1.jpg', alt: 'Crispy puri street food', zoomClass: 'tg-hero-zoom-b' },
+]
 
-const bounce = (t: number) => {
-  const n = 7.5625
-  const d = 2.75
-  if (t < 1 / d) return n * t * t
-  if (t < 2 / d) {
-    const u = t - 1.5 / d
-    return n * u * u + 0.75
-  }
-  if (t < 2.5 / d) {
-    const u = t - 2.25 / d
-    return n * u * u + 0.9375
-  }
-  const u = t - 2.625 / d
-  return n * u * u + 0.984375
+const SCENE_DURATION_MS = 2500
+
+function isSlowNetwork(): boolean {
+  if (typeof navigator === 'undefined') return false
+  const conn = (navigator as Navigator & {
+    connection?: { saveData?: boolean; effectiveType?: string }
+  }).connection
+  if (!conn) return false
+  if (conn.saveData) return true
+  return conn.effectiveType === 'slow-2g' || conn.effectiveType === '2g'
+}
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return false
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
 interface Props {
   imageSrc?: string
   onDone: () => void
+  onOrderNow?: () => void
 }
 
 /**
- * Full-screen canvas intro converted faithfully from genie-intro.html.
- * Preserves exact timing (5.2s + 0.5s fade), bounce physics, photo-masked
- * "GENIE" typography, zoom through "I", Skip intro button, and reduced-motion check.
+ * Full-screen post-login food hero replacing the earlier canvas intro.
+ * - 4 short food scenes (pizza, noodles, dessert, puri), ~2.5s each with slow zoom/pan & crossfade.
+ * - Shows a still photo on slow networks (saveData / 2g) or prefers-reduced-motion.
+ * - Uses existing CC-licensed photos (0 MB video); "Order Now" & "Skip" work immediately.
  */
-export function GenieIntro({ imageSrc = DEFAULT_IMAGE, onDone }: Props) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const doneRef = useRef(false)
-  const timerRef = useRef<number | null>(null)
-  const [fading, setFading] = useState(false)
-  const onDoneRef = useRef(onDone)
-  onDoneRef.current = onDone
+export function GenieIntro({ onDone, onOrderNow }: Props) {
+  const [stillMode] = useState<boolean>(() => prefersReducedMotion() || isSlowNetwork())
+  const [activeIndex, setActiveIndex] = useState(0)
+  const [cycle, setCycle] = useState(0)
 
-  const finish = useCallback(() => {
-    if (doneRef.current) return
-    doneRef.current = true
-    setFading(true)
-    timerRef.current = window.setTimeout(() => {
-      window.dispatchEvent(new Event('intro:done'))
-      onDoneRef.current()
-    }, 500)
-  }, [])
+  // Silently preload remaining scenes in the background (never blocks buttons)
+  useEffect(() => {
+    if (stillMode) return
+    HERO_SCENES.slice(1).forEach((s) => {
+      const img = new Image()
+      img.decoding = 'async'
+      img.src = s.src
+    })
+  }, [stillMode])
 
   useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      finish()
-      return () => {
-        if (timerRef.current !== null) window.clearTimeout(timerRef.current)
-      }
-    }
-
-    const cv = canvasRef.current
-    if (!cv) return
-    const c = cv.getContext('2d')
-    if (!c) return
-
-    const mask = document.createElement('canvas')
-    const m = mask.getContext('2d')
-    if (!m) return
-
-    const photo = new Image()
-    let loaded = false
-    photo.onload = () => {
-      loaded = true
-    }
-    photo.src = imageSrc
-
-    let W = 0
-    let H = 0
-    const size = () => {
-      W = cv.width = mask.width = window.innerWidth
-      H = cv.height = mask.height = window.innerHeight
-    }
-    window.addEventListener('resize', size)
-    size()
-
-    const drawPicture = (ctx: CanvasRenderingContext2D) => {
-      if (loaded) {
-        const s = Math.max(W / photo.width, H / photo.height)
-        ctx.drawImage(
-          photo,
-          (W - photo.width * s) / 2,
-          (H - photo.height * s) / 2,
-          photo.width * s,
-          photo.height * s,
-        )
-        return
-      }
-      const g = ctx.createLinearGradient(0, H * 0.25, 0, H * 0.75)
-      g.addColorStop(0, '#7a2410')
-      g.addColorStop(0.5, '#ff6a1f')
-      g.addColorStop(1, '#ffc04d')
-      ctx.fillStyle = g
-      ctx.fillRect(0, 0, W, H)
-    }
-
-    let rafId = 0
-    let start: number | undefined
-
-    const frame = (now: number) => {
-      if (doneRef.current) return
-      if (start === undefined) start = now
-      const t = (now - start) / 1000
-      const fs = Math.min(W / 4.2, H / 2)
-
-      m.setTransform(1, 0, 0, 1, 0, 0)
-      m.globalCompositeOperation = 'source-over'
-      m.clearRect(0, 0, W, H)
-      m.font = `900 ${fs}px "Arial Black", Arial, sans-serif`
-
-      const letters = [...WORD]
-      const widths = letters.map((l) => m.measureText(l).width)
-      const x0 = (W - widths.reduce((a, b) => a + b, 0)) / 2
-      const cap = m.measureText('I').actualBoundingBoxAscent
-      const base = H / 2 + cap / 2
-      const px = x0 + widths.slice(0, ZOOM_INDEX).reduce((a, b) => a + b, 0) + widths[ZOOM_INDEX] / 2
-      const py = H / 2
-
-      const z = clamp((t - 2.4) / 1.8)
-      const scale = Math.pow(90, z * z)
-      const cx = px + (W / 2 - px) * z
-      const cy = py
-
-      m.translate(cx, cy)
-      m.scale(scale, scale)
-      m.translate(-px, -py)
-      m.fillStyle = '#fff'
-
-      let x = x0
-      letters.forEach((l, i) => {
-        const p = clamp((t - i * 0.22) / 0.8)
-        if (p > 0) m.fillText(l, x, base - (1 - bounce(p)) * H * 0.7)
-        x += widths[i]
+    if (stillMode) return
+    const timer = window.setInterval(() => {
+      setActiveIndex((prev) => {
+        const next = (prev + 1) % HERO_SCENES.length
+        return next
       })
+      setCycle((c) => c + 1)
+    }, SCENE_DURATION_MS)
+    return () => window.clearInterval(timer)
+  }, [stillMode])
 
-      m.setTransform(1, 0, 0, 1, 0, 0)
-      m.globalCompositeOperation = 'source-in'
-      drawPicture(m)
-
-      c.clearRect(0, 0, W, H)
-      c.drawImage(mask, 0, 0)
-      c.globalAlpha = clamp((t - 3.9) / 0.5)
-      drawPicture(c)
-      c.globalAlpha = 1
-
-      if (t > 5.2) finish()
-      else rafId = window.requestAnimationFrame(frame)
-    }
-
-    rafId = window.requestAnimationFrame(frame)
-
-    return () => {
-      window.removeEventListener('resize', size)
-      window.cancelAnimationFrame(rafId)
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
-    }
-  }, [imageSrc, finish])
+  const handleOrder = () => {
+    if (onOrderNow) onOrderNow()
+    else onDone()
+  }
 
   return (
     <div
       id="intro"
       data-testid="genie-intro-overlay"
-      role="img"
-      aria-label="Twiggy Genie intro animation"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 9999,
-        background: '#000',
-        opacity: fading ? 0 : 1,
-        transition: 'opacity 0.5s',
-        pointerEvents: fading ? 'none' : 'auto',
-      }}
+      data-still-mode={stillMode ? 'true' : 'false'}
+      data-active-scene={activeIndex}
+      className="fixed inset-0 z-[9999] flex flex-col items-center justify-center overflow-hidden bg-[#140E0A] text-white"
     >
-      <canvas ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block' }} />
+      {/* Background Scenes */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+        {stillMode ? (
+          <img
+            src={HERO_SCENES[0].src}
+            alt=""
+            decoding="async"
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          HERO_SCENES.map((scene, idx) => {
+            const isActive = idx === activeIndex
+            return (
+              <img
+                key={isActive ? `${scene.src}-${cycle}` : scene.src}
+                src={scene.src}
+                alt=""
+                decoding="async"
+                loading={idx === 0 ? 'eager' : 'lazy'}
+                className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ease-in-out ${
+                  isActive ? `opacity-100 ${scene.zoomClass}` : 'opacity-0'
+                }`}
+              />
+            )
+          })
+        )}
+        {/* Dark scrim for crisp readability */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 48%, rgba(20,14,10,0.45) 0%, rgba(20,14,10,0.74) 75%, rgba(20,14,10,0.86) 100%)',
+          }}
+        />
+      </div>
+
+      {/* Skip link */}
       <button
         type="button"
-        onClick={finish}
-        style={{
-          position: 'absolute',
-          right: '20px',
-          bottom: '20px',
-          padding: '10px 18px',
-          border: 0,
-          borderRadius: '8px',
-          background: '#ff5a1f',
-          color: '#fff',
-          font: '600 14px sans-serif',
-          cursor: 'pointer',
-        }}
+        onClick={onDone}
+        className="absolute right-5 top-5 z-20 rounded-full px-3.5 py-1.5 text-sm font-semibold text-white/90 underline underline-offset-4 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:right-8 sm:top-7"
       >
-        Skip intro
+        Skip
       </button>
+
+      {/* Center Content */}
+      <div className="relative z-10 mx-auto max-w-xl px-6 text-center">
+        <h1 className="font-display text-5xl font-extrabold tracking-tight text-white drop-shadow sm:text-6xl md:text-7xl">
+          Twiggy Genie
+        </h1>
+        <p className="mt-3 text-lg font-medium text-white/90 drop-shadow-sm sm:text-xl">
+          Tell me what you&apos;re craving.
+        </p>
+        <div className="mt-8">
+          <button
+            type="button"
+            onClick={handleOrder}
+            className="inline-flex items-center justify-center rounded-full bg-molten px-9 py-3.5 text-base font-bold text-white shadow-fab transition hover:scale-[1.02] hover:bg-molten-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white active:scale-[0.99]"
+          >
+            Order Now
+          </button>
+        </div>
+
+        {/* Subtle scene indicator dots */}
+        {!stillMode && (
+          <div className="mt-8 flex items-center justify-center gap-2" aria-hidden="true">
+            {HERO_SCENES.map((scene, idx) => (
+              <span
+                key={scene.src}
+                className={`h-1.5 rounded-full transition-all duration-300 ${
+                  idx === activeIndex ? 'w-7 bg-molten' : 'w-1.5 bg-white/45'
+                }`}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Small illustrative attribution notice */}
+      <div className="pointer-events-none absolute bottom-4 left-0 right-0 z-10 text-center text-[10px] tracking-wide text-white/55">
+        Illustrative CC-licensed food photography · see ATTRIBUTION.md
+      </div>
     </div>
   )
 }
