@@ -14,6 +14,16 @@ Production-style AI food-ordering platform with hard backend safety guardrails, 
 - **Clean User-Facing UI:** Left-aligned example prompts, internal IDs (`D0001`, `R001`, etc.) hidden from normal user-facing views (still passed strictly internally to MCP tools and duplicate-name handling), and inline **Agent pipeline + MCP tool calls** trace inside chat.
 - **Hybrid Semantic Menu RAG (`backend/app/agents/menu_rag.py`):** Offline pure-Python BM25 + character 3-gram cosine + culinary concept expansion over dish names, cuisines, sanitized descriptions, and dietary/spice facets. **Hard backend filters always run after retrieval — RAG can never override diet, allergens, budget, ETA, or open hours.**
 - **Multi-Agent Architecture over MCP (`backend/app/mcp/executor.py`):** `Planner` routes requests to `Search Agent` (`search_restaurants`, `get_menu`) and `Order Agent` (`add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`). A deterministic **`CartSafetyGate`** (`backend/app/guardrails/cart_gate.py`) runs before every cart mutation. Zero orders are placed without user confirmation (`> ₹2,000` requires an extra hold check).
+- **Voice Ordering (Web Speech API, client-side):** Mic button beside the chat input transcribes speech in the selected language (`en-IN`, `hi-IN`, `kn-IN`, `ta-IN`, `te-IN`, `mr-IN`) into the editable input without auto-sending. Replies and order previews are read aloud via `speechSynthesis` with a **mute toggle ON by default**. Shows listening, error, and permission-denied states, and hides the mic cleanly in unsupported browsers. Never places orders without an explicit `"yes"` the user sees and sends.
+
+## Feature Status
+| Feature | Status | Notes |
+|---|---|---|
+| Commerce API & Safe Basket Guardrails | Ready | Diet, Jain, allergen (`blank = UNKNOWN`), budget, ETA, IST hours |
+| Remote Streamable HTTP MCP (8 tools) | Ready | Bearer JWT, typed Pydantic output schemas, verified with MCP Inspector |
+| Multi-Agent Chat & SSE Tool Trace | Ready | `Planner` → `Search Agent` → `Safety Gate` → `Order Agent` |
+| 6 Languages (UI + chat) | Ready | English, Hindi, Kannada, Tamil, Telugu, Marathi |
+| Voice Ordering (STT + TTS) | Ready | Browser Web Speech API + `speechSynthesis`, muted by default, no backend changes |
 
 ## Verified Dataset (`data/`)
 - `restaurants.csv` / `.json`: **120** restaurants (`R001`–`R120`), 20 each in Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune. **9** closed (`is_open=False`), **12** late-night (`18:00-02:00` IST), **8** prompt-injection flagged (`R007, R023, R041, R058, R077, R096, R111, R118`).

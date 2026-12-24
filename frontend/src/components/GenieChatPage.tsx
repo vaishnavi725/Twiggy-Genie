@@ -7,17 +7,22 @@ import {
   Clock,
   Lock,
   MessageSquarePlus,
+  Mic,
+  MicOff,
   Minus,
   Plus,
   Receipt,
   Send,
   ShieldCheck,
   Trash2,
+  Volume2,
+  VolumeX,
 } from 'lucide-react'
 import { api } from '../lib/api'
 import { useI18n } from '../i18n'
 import { buildFoodSvgFallback, getCuisineImage, getDishImage } from '../lib/foodImages'
 import { getSnapshotDiff } from '../lib/ledger'
+import { buildPreviewSpeechText, useVoiceOrdering } from '../lib/voice'
 import { CookingTracker } from './CookingTracker'
 import { SafeBasketProof } from './SafeBasketProof'
 import type {
@@ -112,6 +117,14 @@ export function GenieChatPage({
   const [quickRestaurants, setQuickRestaurants] = useState<Restaurant[]>([])
   const [error, setError] = useState('')
 
+  const voice = useVoiceOrdering({
+    locale,
+    onTranscript: (text) => {
+      setInput(text.slice(0, MAX_CHAT_LENGTH))
+      if (error && text.length <= MAX_CHAT_LENGTH) setError('')
+    },
+  })
+
   useEffect(() => {
     if (initialDraft) {
       setInput(initialDraft)
@@ -187,6 +200,7 @@ export function GenieChatPage({
     }
     const isFromInput = text === undefined
     if (isFromInput) setInput('')
+    if (voice.listening) voice.stopListening()
     setError('')
     setSending(true)
     setStreamingEvents([])
@@ -221,6 +235,11 @@ export function GenieChatPage({
           recommendations: res.recommendations,
         },
       ])
+      if (res.preview) {
+        voice.speak(buildPreviewSpeechText(res.preview))
+      } else {
+        voice.speak(res.reply)
+      }
       await loadConversations()
     } catch (e) {
       if (isFromInput) setInput(raw)
@@ -259,6 +278,7 @@ export function GenieChatPage({
       setActivePreview(preview)
       setHighValueAck(false)
       setCartNotice('Preview ready. Review the checks below and explicitly confirm to place your order.')
+      voice.speak(buildPreviewSpeechText(preview))
     } catch (e) {
       setCartError(e instanceof Error ? e.message : 'Could not preview order')
     } finally {
@@ -593,6 +613,37 @@ export function GenieChatPage({
           }}
           className="border-t border-steel bg-surface p-3"
         >
+          {voice.voiceStatus !== 'idle' && voice.voiceMessage && (
+            <div
+              role={voice.voiceStatus === 'listening' ? 'status' : 'alert'}
+              data-testid="voice-status-banner"
+              data-voice-status={voice.voiceStatus}
+              className={`mb-2 flex items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-[11px] font-medium ${
+                voice.voiceStatus === 'listening'
+                  ? 'border-emeraldv/60 bg-emeraldv-soft text-emeraldv'
+                  : voice.voiceStatus === 'denied'
+                    ? 'border-hazard/70 bg-hazard-soft text-hazard'
+                    : 'border-crimsonv/60 bg-crimsonv-soft text-crimsonv'
+              }`}
+            >
+              <span className="flex items-center gap-1.5">
+                {voice.voiceStatus === 'listening' && (
+                  <span className="h-2 w-2 rounded-full bg-emeraldv pulse-open" aria-hidden="true" />
+                )}
+                {voice.voiceMessage}
+              </span>
+              {(voice.voiceStatus === 'error' || voice.voiceStatus === 'denied') && (
+                <button
+                  type="button"
+                  onClick={voice.clearVoiceError}
+                  className="shrink-0 text-[10px] underline"
+                >
+                  Dismiss
+                </button>
+              )}
+            </div>
+          )}
+
           <div className="flex items-center gap-2 rounded-xl border border-steel bg-canvas px-3 py-1 focus-within:border-molten">
             <input
               value={input}
@@ -614,10 +665,45 @@ export function GenieChatPage({
                 {input.length}/{MAX_CHAT_LENGTH}
               </span>
             )}
+            {voice.sttSupported && (
+              <button
+                type="button"
+                data-testid="voice-mic-btn"
+                disabled={sending}
+                onClick={() => voice.toggleListening(input)}
+                aria-label={voice.listening ? 'Stop voice input' : `Start voice input (${voice.speechLang})`}
+                aria-pressed={voice.listening}
+                title={voice.listening ? 'Stop listening' : `Speak in ${voice.speechLang}`}
+                className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition disabled:opacity-45 ${
+                  voice.listening
+                    ? 'border-emeraldv bg-emeraldv text-canvas'
+                    : 'border-steel bg-surface text-bone hover:border-molten hover:text-molten'
+                }`}
+              >
+                {voice.listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+              </button>
+            )}
+            {voice.ttsSupported && (
+              <button
+                type="button"
+                data-testid="voice-mute-btn"
+                onClick={voice.toggleMute}
+                aria-label={voice.muted ? 'Unmute Genie voice replies' : 'Mute Genie voice replies'}
+                aria-pressed={voice.muted}
+                title={voice.muted ? 'Voice replies muted (click to unmute)' : 'Voice replies on (click to mute)'}
+                className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition ${
+                  voice.muted
+                    ? 'border-steel bg-surface text-bone-muted hover:border-bone-dim hover:text-bone'
+                    : 'border-molten bg-molten-soft text-molten'
+                }`}
+              >
+                {voice.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+              </button>
+            )}
             <button
               disabled={sending || !input.trim()}
               aria-label="Send message"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-molten text-canvas hover:bg-molten-dark disabled:opacity-45"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-molten text-canvas hover:bg-molten-dark disabled:opacity-45"
             >
               <Send className="h-4 w-4" />
             </button>
