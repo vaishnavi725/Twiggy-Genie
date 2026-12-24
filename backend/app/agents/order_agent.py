@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.agents.replies_i18n import tr
 from app.core.clock import Clock
 from app.core.exceptions import AppError
+from app.guardrails.budget import evaluate_budget
 from app.guardrails.cart_gate import CartSafetyGate
 from app.mcp.executor import MCPToolExecutor
 from app.services.cart_service import CartService
@@ -186,6 +187,7 @@ class OrderAgent:
         user_id: str,
         max_spice_delta: bool,
         target_query: str | None = None,
+        max_budget: int | None = None,
     ) -> OrderAgentResult:
         t0 = time.perf_counter()
         cart = self.mcp.call("view_cart")
@@ -236,6 +238,7 @@ class OrderAgent:
             target = items[-1]
 
         rid = cart.get("restaurant_id") or ""
+        target_qty = int(target["quantity"])
         target_spice = int(target["spice_level"])
         if max_spice_delta and target_spice <= 0:
             return OrderAgentResult(
@@ -253,68 +256,112 @@ class OrderAgent:
         max_spice = target_spice - 1 if max_spice_delta else None
         menu_res = self.mcp.call("get_menu", restaurant_id=rid, max_spice=max_spice)
         dishes = menu_res.get("dishes", []) if menu_res.get("ok") else []
-        candidates = [
+        other_ids = {it["dish_id"] for it in items if it["dish_id"] != target["dish_id"]}
+        safe_lower = [
             d
             for d in dishes
             if d["id"] != target["dish_id"]
+            and d["id"] not in other_ids
             and d.get("allowed_for_user")
             and (not max_spice_delta or int(d["spice_level"]) < target_spice)
         ]
+
+        # Enforce user + request budget on the projected cart total (keeping all other items & target qty!)
+        profile = self.cart_svc.users.get_profile(user_id)
+        user_budget = profile.default_budget if profile else None
+        target_line = int(target.get("line_total", int(target["unit_price"]) * target_qty))
+        other_subtotal = int(cart.get("subtotal", 0)) - target_line
+        delivery_fee = int(cart.get("delivery_fee", self.cart_svc.settings.delivery_fee_inr))
+        candidates = [
+            d
+            for d in safe_lower
+            if evaluate_budget(
+                total_amount=other_subtotal + int(d["price"]) * target_qty + delivery_fee,
+                user_budget=user_budget,
+                request_max_budget=max_budget,
+            ).allowed
+        ]
         tool_calls = [
-            {"tool": "view_cart", "agent": "Order Agent", "args": {}, "ok": True, "summary": f"Target: {target['name']} ({target_spice}/5)"},
-            {"tool": "get_menu", "agent": "Search Agent", "args": {"restaurant_id": rid, "max_spice": max_spice}, "ok": bool(menu_res.get("ok")), "summary": f"Found {len(candidates)} safe replacement(s)"},
+            {"tool": "view_cart", "agent": "Order Agent", "args": {}, "ok": True, "summary": f"Target: {target_qty}× {target['name']} ({target_spice}/5)"},
+            {"tool": "get_menu", "agent": "Search Agent", "args": {"restaurant_id": rid, "max_spice": max_spice}, "ok": bool(menu_res.get("ok")), "summary": f"Found {len(candidates)} safe in-budget replacement(s)"},
         ]
         if not candidates:
-            reason = (
-                f"There are no safe dishes at {cart.get('restaurant_name')} strictly less spicy than "
-                f"**{target['name']}** ({target_spice}/5). Would you like to keep it or try another restaurant?"
-                if max_spice_delta
-                else f"I couldn't find another safe replacement dish matching your request at {cart.get('restaurant_name')}."
-            )
+            if safe_lower and not candidates:
+                reason = (
+                    f"There are no in-budget safe dishes at {cart.get('restaurant_name')} strictly less spicy than "
+                    f"**{target['name']}** ({target_spice}/5) keeping quantity {target_qty}×. "
+                    "Would you like to keep your current cart?"
+                )
+            else:
+                reason = (
+                    f"There are no safe dishes at {cart.get('restaurant_name')} strictly less spicy than "
+                    f"**{target['name']}** ({target_spice}/5). Would you like to keep it or try another restaurant?"
+                    if max_spice_delta
+                    else f"I couldn't find another safe in-budget replacement dish at {cart.get('restaurant_name')}. Would you like to keep your current cart?"
+                )
             return OrderAgentResult(
                 ok=False,
                 reply=reason,
                 action_taken="replace_none",
                 asked_clarifying_question=True,
                 tool_calls=tool_calls,
-                agent_steps=[self._step("Order Agent", "No strictly milder safe replacement available; cart unchanged.", status="blocked", start=t0)],
+                agent_steps=[self._step("Order Agent", "No strictly milder safe in-budget replacement available; cart unchanged.", status="blocked", start=t0)],
             )
-        pick = sorted(candidates, key=lambda d: (d["spice_level"], -d["rating"], d["price"]))[0]
 
-        # Mandatory Safety Gate before adding replacement
-        t_gate = time.perf_counter()
-        gate_res = self.gate.check_dish_change(user_id=user_id, dish_id=pick["id"], quantity=int(target["quantity"]))
-        gate_step = self._step("Safety Gate", gate_res.summary(), status="done" if gate_res.allowed else "blocked", start=t_gate)
-        if not gate_res.allowed:
+        pick = None
+        gate_step = None
+        for cand in sorted(candidates, key=lambda d: (d["spice_level"], -d["rating"], d["price"])):
+            t_gate = time.perf_counter()
+            gate_res = self.gate.check_dish_change(user_id=user_id, dish_id=cand["id"], quantity=target_qty)
+            gate_step = self._step("Safety Gate", gate_res.summary(), status="done" if gate_res.allowed else "blocked", start=t_gate)
+            if gate_res.allowed:
+                pick = cand
+                break
+
+        if pick is None or gate_step is None:
             return OrderAgentResult(
                 ok=False,
-                reply=f"Safety check blocked replacement: {'; '.join(gate_res.blocking_reasons)}",
+                reply=f"I couldn't find a safe, in-budget replacement for **{target['name']}**. Would you like to keep your current cart?",
                 action_taken="safety_blocked",
+                asked_clarifying_question=True,
                 tool_calls=tool_calls,
-                agent_steps=[gate_step],
+                agent_steps=[gate_step] if gate_step else [],
             )
 
         self.cart_svc.remove_item(user_id, dish_id=target["dish_id"])
-        add_res = self.mcp.call("add_to_cart", dish_id=pick["id"], quantity=int(target["quantity"]))
+        add_res = self.mcp.call("add_to_cart", dish_id=pick["id"], quantity=target_qty)
+        if not add_res.get("ok"):
+            # Roll back original item so the cart is never left corrupted
+            self.cart_svc.add_item(user_id, dish_id=target["dish_id"], quantity=target_qty)
+            err_msg = (add_res.get("error") or {}).get("message", "Replacement failed.")
+            return OrderAgentResult(
+                ok=False,
+                reply=f"Could not swap **{target['name']}** ({err_msg}). Would you like to keep your current cart?",
+                action_taken="replace_none",
+                asked_clarifying_question=True,
+                tool_calls=tool_calls,
+                agent_steps=[gate_step, self._step("Order Agent", f"Rolled back after error: {err_msg}", status="blocked", start=t0)],
+            )
         tool_calls.append(
             {
                 "tool": "add_to_cart",
                 "agent": "Order Agent",
-                "args": {"dish_id": pick["id"], "quantity": int(target["quantity"])},
-                "ok": bool(add_res.get("ok")),
-                "summary": f"Swapped {target['name']} ({target_spice}/5) -> {pick['name']} ({pick['spice_level']}/5)",
+                "args": {"dish_id": pick["id"], "quantity": target_qty},
+                "ok": True,
+                "summary": f"Swapped {target_qty}× {target['name']} ({target_spice}/5) -> {target_qty}× {pick['name']} ({pick['spice_level']}/5)",
             }
         )
         return OrderAgentResult(
-            ok=bool(add_res.get("ok")),
+            ok=True,
             reply=(
-                f"Swapped **{target['name']}** ({target_spice}/5) with **{pick['name']}** "
-                f"(spice {pick['spice_level']}/5, ₹{pick['price']}). All other cart items are unchanged. "
+                f"Swapped **{target_qty}× {target['name']}** ({target_spice}/5) with **{target_qty}× {pick['name']}** "
+                f"(spice {pick['spice_level']}/5, ₹{pick['price']} each). All other cart items are unchanged. "
                 "Would you like me to prepare an updated order preview?"
             ),
             action_taken="cart_replaced",
+            new_pending_confirmation={"__clear__": True},
             tool_calls=tool_calls,
-            agent_steps=[gate_step, self._step("Order Agent", f"Replaced only {target['name']} with {pick['name']}.", start=t0)],
+            agent_steps=[gate_step, self._step("Order Agent", f"Replaced only {target_qty}× {target['name']} with {target_qty}× {pick['name']}.", start=t0)],
         )
 
     def _check_cart_restaurant_conflict(
@@ -411,6 +458,7 @@ class OrderAgent:
             dish_name=rec["dish_name"],
             quantity=quantity,
             max_budget=max_budget,
+            increment_existing=True,
         )
 
     def reorder_usual(self, *, user_id: str, max_budget: int | None = None) -> OrderAgentResult:
@@ -450,6 +498,7 @@ class OrderAgent:
             quantity=1,
             max_budget=max_budget,
             allow_replace_restaurant=False,
+            increment_existing=False,
         )
         if res.ok and res.preview:
             p = res.preview
@@ -483,6 +532,97 @@ class OrderAgent:
             allow_replace_restaurant=True,
         )
 
+    def checkout(
+        self,
+        *,
+        user_id: str,
+        max_budget: int | None = None,
+        lang: str = "en",
+    ) -> OrderAgentResult:
+        """Preview the current cart for checkout and wait for explicit 'yes' (never auto-places)."""
+        t0 = time.perf_counter()
+        cart = self.mcp.call("view_cart")
+        items = cart.get("items", []) if cart.get("ok") else []
+        tool_calls = [
+            {
+                "tool": "view_cart",
+                "agent": "Order Agent",
+                "args": {},
+                "ok": bool(cart.get("ok")),
+                "summary": f"{cart.get('item_count', 0)} item(s), total ₹{cart.get('total_amount', 0)}",
+            }
+        ]
+        if not items:
+            return OrderAgentResult(
+                ok=False,
+                reply="Your cart is empty right now — what would you like to add before checking out?",
+                action_taken="clarify",
+                asked_clarifying_question=True,
+                tool_calls=tool_calls,
+                agent_steps=[self._step("Order Agent", "Cannot check out an empty cart.", status="blocked", start=t0)],
+            )
+
+        prev_res = self.mcp.call("preview_order", request_max_budget=max_budget)
+        if not prev_res.get("ok"):
+            err_msg = (prev_res.get("error") or {}).get("message", "Preview rejected.")
+            tool_calls.append(
+                {"tool": "preview_order", "agent": "Order Agent", "args": {"request_max_budget": max_budget}, "ok": False, "summary": err_msg}
+            )
+            return OrderAgentResult(
+                ok=False,
+                reply=f"I couldn't prepare your checkout preview: {err_msg}",
+                action_taken="preview_rejected",
+                new_pending_confirmation={"__clear__": True},
+                tool_calls=tool_calls,
+                agent_steps=[self._step("Order Agent", f"Preview failed: {err_msg}", status="blocked", start=t0)],
+            )
+
+        preview_data = {k: v for k, v in prev_res.items() if k != "ok"}
+        tool_calls.append(
+            {
+                "tool": "preview_order",
+                "agent": "Order Agent",
+                "args": {"request_max_budget": max_budget},
+                "ok": True,
+                "summary": f"Preview ready: ₹{preview_data['total_amount']}, ETA {preview_data['eta_minutes']}m, high_value={preview_data['high_value_required']}",
+            }
+        )
+        pending = {
+            "confirmation_id": preview_data["confirmation_id"],
+            "total_amount": preview_data["total_amount"],
+            "high_value_required": preview_data["high_value_required"],
+            "high_value_warned_once": False,
+        }
+        lines = "\n".join(f"- {i['quantity']}× {i['name']} — ₹{i['line_total']}" for i in preview_data["items"])
+        hv_line = (
+            "\n\n" + tr(lang, "high_value_note", total=preview_data["total_amount"])
+            if preview_data["high_value_required"]
+            else ""
+        )
+        reply = (
+            f"Here is your **Safe Basket Checkout Preview** from **{preview_data['restaurant_name']}**:\n"
+            f"{lines}\n"
+            f"Subtotal ₹{preview_data['subtotal']} + ₹{preview_data['delivery_fee']} delivery = "
+            f"**₹{preview_data['total_amount']}** | ETA ~{preview_data['eta_minutes']} min."
+            f"{hv_line}\n\n{tr(lang, 'preview_confirm')}"
+        )
+        return OrderAgentResult(
+            ok=True,
+            reply=reply,
+            action_taken="preview_ready",
+            preview=preview_data,
+            new_pending_confirmation=pending,
+            asked_high_value_confirm=bool(preview_data.get("high_value_required")),
+            tool_calls=tool_calls,
+            agent_steps=[
+                self._step(
+                    "Order Agent",
+                    f"Built checkout preview ₹{preview_data['total_amount']} via MCP preview_order; awaiting explicit yes.",
+                    start=t0,
+                )
+            ],
+        )
+
     def add_and_preview(
         self,
         *,
@@ -492,8 +632,9 @@ class OrderAgent:
         quantity: int,
         max_budget: int | None,
         allow_replace_restaurant: bool = False,
+        increment_existing: bool = False,
     ) -> OrderAgentResult:
-        """Run CartSafetyGate -> MCP add_to_cart -> MCP preview_order (NEVER silently replaces or places)."""
+        """Run CartSafetyGate -> MCP add_to_cart -> MCP preview_order (NEVER silently replaces, bumps qty, or places)."""
         t_gate = time.perf_counter()
         gate_res = self.gate.check_dish_change(user_id=user_id, dish_id=dish_id, quantity=quantity)
         gate_step = self._step(
@@ -521,30 +662,47 @@ class OrderAgent:
                 return conflict
 
         t0 = time.perf_counter()
-        add_res = self.mcp.call(
-            "add_to_cart",
-            dish_id=dish_id,
-            quantity=quantity,
-            replace_restaurant=allow_replace_restaurant,
-        )
-        tool_calls = [
-            {
-                "tool": "add_to_cart",
-                "agent": "Order Agent",
-                "args": {"dish_id": dish_id, "quantity": quantity},
-                "ok": bool(add_res.get("ok")),
-                "summary": f"Added {quantity}× {dish_name}" if add_res.get("ok") else str((add_res.get("error") or {}).get("message", "Add failed")),
-            }
-        ]
-        if not add_res.get("ok"):
-            err_msg = (add_res.get("error") or {}).get("message", "Failed to add dish to cart.")
-            return OrderAgentResult(
-                ok=False,
-                reply=err_msg,
-                action_taken="recommendations_only",
-                tool_calls=tool_calls,
-                agent_steps=[gate_step, self._step("Order Agent", err_msg, status="blocked", start=t0)],
+        cart_before = self.mcp.call("view_cart")
+        existing_items = cart_before.get("items", []) if cart_before.get("ok") else []
+        existing_match = next((it for it in existing_items if it["dish_id"] == dish_id), None)
+
+        tool_calls: list[dict[str, Any]] = []
+        if existing_match is not None and not increment_existing:
+            kept_qty = int(existing_match["quantity"])
+            tool_calls.append(
+                {
+                    "tool": "view_cart",
+                    "agent": "Order Agent",
+                    "args": {},
+                    "ok": True,
+                    "summary": f"{dish_name} already in cart at {kept_qty}×; quantity unchanged.",
+                }
             )
+        else:
+            add_res = self.mcp.call(
+                "add_to_cart",
+                dish_id=dish_id,
+                quantity=quantity,
+                replace_restaurant=allow_replace_restaurant,
+            )
+            tool_calls.append(
+                {
+                    "tool": "add_to_cart",
+                    "agent": "Order Agent",
+                    "args": {"dish_id": dish_id, "quantity": quantity},
+                    "ok": bool(add_res.get("ok")),
+                    "summary": f"Added {quantity}× {dish_name}" if add_res.get("ok") else str((add_res.get("error") or {}).get("message", "Add failed")),
+                }
+            )
+            if not add_res.get("ok"):
+                err_msg = (add_res.get("error") or {}).get("message", "Failed to add dish to cart.")
+                return OrderAgentResult(
+                    ok=False,
+                    reply=err_msg,
+                    action_taken="recommendations_only",
+                    tool_calls=tool_calls,
+                    agent_steps=[gate_step, self._step("Order Agent", err_msg, status="blocked", start=t0)],
+                )
 
         prev_res = self.mcp.call("preview_order", request_max_budget=max_budget)
         if not prev_res.get("ok"):

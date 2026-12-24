@@ -82,7 +82,7 @@ _CONFIRM_NO_PAT = re.compile(r"^\s*(no|nope|don't|do not|stop|abort|never\s*mind
 class ExtractedConstraints:
     """Structured constraints parsed from a user request."""
 
-    intent: str = "discover"  # discover | order_dish | add_from_list | confirm_replace_cart | your_usual | cart_view | cart_modify | cart_remove | track_order | cancel_order | confirm_yes | confirm_no | clarify
+    intent: str = "discover"  # discover | order_dish | add_from_list | confirm_replace_cart | your_usual | checkout | cart_view | cart_modify | cart_remove | track_order | cancel_order | confirm_yes | confirm_no | clarify
     diet: str | None = None
     allergens: list[str] = field(default_factory=list)
     city: str | None = None
@@ -253,6 +253,12 @@ def parse_request_constraints(
     if re.search(r"\b(show|view|check|what(?:'s| is) in)\s+(my\s+)?cart\b|\bbasket\b", low):
         c.intent = "cart_view"
         return c
+    if re.search(
+        r"\b(?:checkout|check\s*out|proceed\s+to\s+checkout|preview\s+(?:my\s+)?order|review\s+(?:my\s+)?order|ready\s+to\s+checkout)\b",
+        low,
+    ) and len(low.split()) <= 6:
+        c.intent = "checkout"
+        return c
     if re.search(r"\bremove\s+(the\s+)?last(\s+item)?\b|\bdelete\s+(the\s+)?last\b", low):
         c.intent = "cart_remove"
         c.remove_last = True
@@ -374,8 +380,10 @@ def parse_request_constraints(
         c.is_ambiguous = True
         return c
 
-    if c.dish_query or c.restaurant_query:
-        c.intent = "order_dish" if not c.replace_action else "cart_modify"
+    if c.replace_action:
+        c.intent = "cart_modify"
+    elif c.dish_query or c.restaurant_query:
+        c.intent = "order_dish"
     elif c.diet or c.cuisine or c.allergens or c.max_budget or c.max_delivery_minutes or c.spice_preference:
         c.intent = "discover"
     elif len(low.split()) <= 3:

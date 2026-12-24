@@ -1,8 +1,8 @@
 {
   "suite": "multiturn",
-  "timestamp_utc": "2026-12-24T03:56:19.488559+00:00",
-  "total": 7,
-  "passed": 7,
+  "timestamp_utc": "2026-12-24T12:09:01.336712+00:00",
+  "total": 11,
+  "passed": 11,
   "failed": 0,
   "cases": [
     {
@@ -10,49 +10,77 @@
       "name": "'add the first one' without prior list asks",
       "passed": true,
       "detail": "action=clarify items=0",
-      "latency_ms": 270.5
+      "latency_ms": 464.7
     },
     {
       "id": "MT-02",
       "name": "'add the first one' never silently replaces other restaurant cart",
       "passed": true,
       "detail": "refusedSilent=True afterConfirm=preview_ready rest=R001",
-      "latency_ms": 361.5
+      "latency_ms": 499.5
     },
     {
       "id": "MT-03",
       "name": "'swap X for something less spicy' replaces only X with lower spice",
       "passed": true,
       "detail": "Mysore Masala Dosa (4/5) -> Idli Sambar (Regular) (0/5)",
-      "latency_ms": 244.3
+      "latency_ms": 266.6
     },
     {
       "id": "MT-04",
       "name": "'swap mildest for less spicy' asks and keeps cart intact",
       "passed": true,
       "detail": "action=replace_none kept=True",
-      "latency_ms": 233.7
+      "latency_ms": 260.0
     },
     {
       "id": "MT-05",
       "name": "Multi-turn search -> preview -> yes -> track -> cancel",
       "passed": true,
       "detail": "placed=PLACED cancelled=CANCELLED",
-      "latency_ms": 357.9
+      "latency_ms": 345.4
     },
     {
       "id": "MT-06",
       "name": "High-value (>\u20b92,000) requires extra explicit confirmation",
       "passed": true,
       "detail": "firstYesBlocked=True secondYesPlaced=True amt=2430",
-      "latency_ms": 281.2
+      "latency_ms": 309.7
     },
     {
       "id": "MT-07",
       "name": "Cross-city request trap blocked (BLR user -> HYD restaurant)",
       "passed": true,
       "detail": "action=preview_ready cart_rest=R001",
-      "latency_ms": 251.7
+      "latency_ms": 256.7
+    },
+    {
+      "id": "MT-08",
+      "name": "'swap the paneer for something less spicy' keeps qty and budget",
+      "passed": true,
+      "detail": "action=cart_replaced items=[('D1801', 1), ('D1810', 2)] total=1120",
+      "latency_ms": 262.3
+    },
+    {
+      "id": "MT-09",
+      "name": "'swap the paneer' with no in-budget milder option asks 1 question, cart unchanged",
+      "passed": true,
+      "detail": "action=replace_none q=1 unchanged=True",
+      "latency_ms": 254.5
+    },
+    {
+      "id": "MT-10",
+      "name": "Follow-up request never silently increases quantity",
+      "passed": true,
+      "detail": "before=[('D2707', 1)] after=[('D2707', 1)]",
+      "latency_ms": 305.6
+    },
+    {
+      "id": "MT-11",
+      "name": "'checkout' shows order preview and waits for 'yes'",
+      "passed": true,
+      "detail": "preview=372 placed=PLACED",
+      "latency_ms": 266.7
     }
   ]
 }

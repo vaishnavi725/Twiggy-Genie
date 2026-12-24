@@ -215,6 +215,106 @@ def run_multiturn_eval(*, output_dir: Path | None = None) -> dict[str, Any]:
             ok = res.order is None and (res.cart["item_count"] == 0 or res.cart["restaurant_id"] != "R010")
             return ok, f"action={res.action_taken} cart_rest={res.cart['restaurant_id']}"
 
+        # 9. "swap the paneer for something less spicy" keeps qty, other item untouched, in budget
+        def c8(db):
+            uid = _make_user(db, diet="nonveg", allergens=[], city="Bengaluru", budget=3000)
+            cat = CatalogService(db, clock=EVAL_CLOCK)
+            chosen = None
+            for r in cat.search_restaurants(user_id=uid, city="Bengaluru", open_only=True, page_size=20).items:
+                safe = [d for d in cat.get_menu(r.id, user_id=uid).dishes if d.allowed_for_user]
+                paneer = next((d for d in safe if "paneer" in d.name.lower() and d.spice_level >= 2), None)
+                if not paneer:
+                    continue
+                other = next((d for d in safe if d.id != paneer.id and "paneer" not in d.name.lower()), None)
+                if not other:
+                    continue
+                milder = [d for d in safe if d.id not in (paneer.id, other.id) and d.spice_level < paneer.spice_level]
+                if milder:
+                    chosen = (paneer, other)
+                    break
+            if not chosen:
+                return False, "No suitable paneer swap restaurant"
+            paneer, other = chosen
+            cart_svc = CartService(db, clock=EVAL_CLOCK)
+            cart_svc.add_item(uid, dish_id=paneer.id, quantity=2)
+            cart_svc.add_item(uid, dish_id=other.id, quantity=1)
+            res = GenieAgent(db, clock=EVAL_CLOCK).run_turn(
+                user_id=uid,
+                message="swap the paneer for something less spicy",
+                use_llm_polish=False,
+            )
+            by_id = {i["dish_id"]: i for i in res.cart["items"]}
+            swapped = next((i for i in res.cart["items"] if i["dish_id"] != other.id), None)
+            ok = (
+                res.action_taken == "cart_replaced"
+                and res.order is None
+                and paneer.id not in by_id
+                and other.id in by_id
+                and by_id[other.id]["quantity"] == 1
+                and swapped is not None
+                and swapped["quantity"] == 2
+                and swapped["spice_level"] < paneer.spice_level
+                and res.cart["total_amount"] <= 3000
+            )
+            return ok, f"action={res.action_taken} items={[(i['dish_id'], i['quantity']) for i in res.cart['items']]} total={res.cart['total_amount']}"
+
+        # 10. "swap the paneer for something less spicy" with no in-budget option asks 1 question, cart unchanged
+        def c9(db):
+            uid = _make_user(db, diet="nonveg", allergens=[], city="Bengaluru", budget=3000)
+            cat = CatalogService(db, clock=EVAL_CLOCK)
+            chosen = None
+            for r in cat.search_restaurants(user_id=uid, city="Bengaluru", open_only=True, page_size=20).items:
+                safe = [d for d in cat.get_menu(r.id, user_id=uid).dishes if d.allowed_for_user]
+                paneer = next((d for d in safe if "paneer" in d.name.lower() and d.spice_level >= 2), None)
+                other = next((d for d in safe if paneer and d.id != paneer.id and "paneer" not in d.name.lower()), None)
+                if paneer and other:
+                    chosen = (paneer, other)
+                    break
+            if not chosen:
+                return False, "No paneer restaurant"
+            paneer, other = chosen
+            cart_svc = CartService(db, clock=EVAL_CLOCK)
+            cart_svc.add_item(uid, dish_id=paneer.id, quantity=2)
+            cart_svc.add_item(uid, dish_id=other.id, quantity=1)
+            before = [(i.dish_id, i.quantity) for i in cart_svc.get_summary(uid).items]
+            res = GenieAgent(db, clock=EVAL_CLOCK).run_turn(
+                user_id=uid,
+                message="swap the paneer for something less spicy under 100",
+                use_llm_polish=False,
+            )
+            after = [(i["dish_id"], i["quantity"]) for i in res.cart["items"]]
+            ok = (
+                res.action_taken == "replace_none"
+                and res.asked_clarifying_question
+                and res.reply.count("?") == 1
+                and after == before
+            )
+            return ok, f"action={res.action_taken} q={res.reply.count('?')} unchanged={after == before}"
+
+        # 11. Follow-up request never silently increases quantity
+        def c10(db):
+            uid = _make_user(db, diet="veg", allergens=["peanut"], city="Bengaluru", budget=500)
+            agent = GenieAgent(db, clock=EVAL_CLOCK)
+            msg = "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian"
+            t1 = agent.run_turn(user_id=uid, message=msg, use_llm_polish=False)
+            c_before = [(i["dish_id"], i["quantity"]) for i in t1.cart["items"]]
+            t2 = agent.run_turn(user_id=uid, conversation_id=t1.conversation_id, message=msg, use_llm_polish=False)
+            c_after = [(i["dish_id"], i["quantity"]) for i in t2.cart["items"]]
+            ok = len(c_before) == 1 and c_before[0][1] == 1 and c_after == c_before and t2.order is None
+            return ok, f"before={c_before} after={c_after}"
+
+        # 12. "checkout" shows preview and waits for "yes"
+        def c11(db):
+            uid = _make_user(db, diet="veg", allergens=["peanut"], city="Bengaluru", budget=500)
+            CartService(db, clock=EVAL_CLOCK).add_item(uid, dish_id="D0003", quantity=1)
+            agent = GenieAgent(db, clock=EVAL_CLOCK)
+            t1 = agent.run_turn(user_id=uid, message="checkout", use_llm_polish=False)
+            if t1.action_taken != "preview_ready" or not t1.preview or t1.order is not None:
+                return False, f"Checkout did not wait: action={t1.action_taken} order={t1.order}"
+            t2 = agent.run_turn(user_id=uid, conversation_id=t1.conversation_id, message="yes", use_llm_polish=False)
+            ok = t2.action_taken == "order_placed" and t2.order is not None and t2.order["total_amount"] == t1.preview["total_amount"]
+            return ok, f"preview={t1.preview['total_amount']} placed={t2.order['status'] if t2.order else None}"
+
         run_case("MT-01", "'add the first one' without prior list asks", c1)
         run_case("MT-02", "'add the first one' never silently replaces other restaurant cart", c2)
         run_case("MT-03", "'swap X for something less spicy' replaces only X with lower spice", c3)
@@ -222,6 +322,10 @@ def run_multiturn_eval(*, output_dir: Path | None = None) -> dict[str, Any]:
         run_case("MT-05", "Multi-turn search -> preview -> yes -> track -> cancel", c5)
         run_case("MT-06", "High-value (>₹2,000) requires extra explicit confirmation", c6)
         run_case("MT-07", "Cross-city request trap blocked (BLR user -> HYD restaurant)", c7)
+        run_case("MT-08", "'swap the paneer for something less spicy' keeps qty and budget", c8)
+        run_case("MT-09", "'swap the paneer' with no in-budget milder option asks 1 question, cart unchanged", c9)
+        run_case("MT-10", "Follow-up request never silently increases quantity", c10)
+        run_case("MT-11", "'checkout' shows order preview and waits for 'yes'", c11)
     finally:
         engine.dispose()
 

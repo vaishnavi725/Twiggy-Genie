@@ -306,6 +306,7 @@ class GenieAgent:
                 "confirm_replace_cart",
                 "add_from_list",
                 "your_usual",
+                "checkout",
                 "cart_view",
                 "cart_remove",
                 "cart_modify",
@@ -498,11 +499,17 @@ class GenieAgent:
                     dish_name=top["dish_name"],
                     quantity=mc.quantity,
                     max_budget=mc.max_budget,
+                    increment_existing=False,
                 )
                 apply_res(res)
                 if res.ok and res.preview:
                     lang = state.get("language", "en")
                     preview = res.preview
+                    matched_item = next(
+                        (i for i in preview.get("items", []) if i.get("dish_id") == top["dish_id"]),
+                        None,
+                    )
+                    shown_qty = int(matched_item["quantity"]) if matched_item else mc.quantity
                     self._emit(
                         state,
                         emitter,
@@ -527,7 +534,7 @@ class GenieAgent:
                         + tr(
                             lang,
                             "preview_body",
-                            qty=mc.quantity,
+                            qty=shown_qty,
                             dish=top["dish_name"],
                             restaurant=preview["restaurant_name"],
                             subtotal=preview["subtotal"],
@@ -603,6 +610,22 @@ class GenieAgent:
                 )
                 state["reply"] = tr(lang, "cancelled_preview")
                 return state
+            if ext.intent == "checkout":
+                res = order_agent.checkout(user_id=uid, max_budget=mc.max_budget, lang=lang)
+                apply_res(res)
+                if res.ok and res.preview:
+                    self._emit(
+                        state,
+                        emitter,
+                        "preview_ready",
+                        f"Safe Basket verified: ₹{res.preview['total_amount']} | ETA ~{res.preview['eta_minutes']} min",
+                        {
+                            "total_amount": res.preview["total_amount"],
+                            "high_value_required": res.preview["high_value_required"],
+                        },
+                    )
+                state["reply"] = res.reply
+                return state
             if ext.intent == "cart_view":
                 res = order_agent.view_cart(lang=lang)
                 apply_res(res)
@@ -620,6 +643,7 @@ class GenieAgent:
                         user_id=uid,
                         max_spice_delta=ext.spice_preference == "mild",
                         target_query=ext.replace_target,
+                        max_budget=mc.max_budget,
                     )
                 else:
                     res = order_agent.update_quantity(uid, ext.quantity or 2, lang=lang)
