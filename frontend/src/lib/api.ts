@@ -143,6 +143,59 @@ export const api = {
   cancelOrder: (orderId: string, reason = 'Cancelled by user') =>
     apiFetch<OrderRecord>(`/api/orders/${orderId}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
 
+  async streamOrders(handlers: {
+    signal: AbortSignal
+    onOpen?: () => void
+    onSnapshot: (orders: OrderRecord[]) => void
+    onOrderUpdate: (order: OrderRecord) => void
+  }): Promise<void> {
+    const token = getStoredToken()
+    const resp = await fetch(apiUrl('/api/orders/stream'), {
+      method: 'GET',
+      headers: {
+        Accept: 'text/event-stream',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      signal: handlers.signal,
+    })
+    if (!resp.ok || !resp.body) {
+      throw await parseErrorResponse(resp, 'Order stream failed')
+    }
+    handlers.onOpen?.()
+
+    const reader = resp.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      const blocks = buffer.split('\n\n')
+      buffer = blocks.pop() || ''
+      for (const block of blocks) {
+        if (!block || block.startsWith(':')) continue
+        const lines = block.split('\n')
+        let eventType = 'message'
+        let dataRaw = ''
+        for (const line of lines) {
+          if (line.startsWith('event:')) eventType = line.slice(6).trim()
+          if (line.startsWith('data:')) dataRaw += line.slice(5).trim()
+        }
+        if (!dataRaw) continue
+        const parsed = JSON.parse(dataRaw)
+        if (eventType === 'order_snapshot' && Array.isArray(parsed?.orders)) {
+          handlers.onSnapshot(parsed.orders as OrderRecord[])
+        } else if (eventType === 'order_update' && parsed?.id) {
+          handlers.onOrderUpdate(parsed as OrderRecord)
+        }
+      }
+    }
+    if (!handlers.signal.aborted) {
+      throw new Error('Order stream disconnected.')
+    }
+  },
+
   listConversations: () => apiFetch<ConversationSummary[]>('/api/chat/conversations'),
   createConversation: () => apiFetch<ConversationSummary>('/api/chat/conversations', { method: 'POST' }),
   getMessages: (convId: string) =>

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.clock import Clock, SystemClock, is_restaurant_open_now
 from app.core.config import get_settings
+from app.core.order_events import order_event_hub
 from app.core.exceptions import (
     ConflictError,
     ForbiddenError,
@@ -382,7 +383,9 @@ class OrderService:
             decision={"restaurant_id": rest.id, "total_amount": total_amount, "eta_minutes": eta_min},
         )
         self.db.commit()
-        return self._serialize_order(order)
+        out = self._serialize_order(order)
+        order_event_hub.publish(out.user_id, out.model_dump(mode="json"))
+        return out
 
     def list_orders(self, user_id: str) -> list[OrderOut]:
         orders = self.orders.list_orders_for_user(user_id)
@@ -471,7 +474,9 @@ class OrderService:
             decision={"from_status": prev, "reason": reason},
         )
         self.db.commit()
-        return self._serialize_order(order)
+        out = self._serialize_order(order)
+        order_event_hub.publish(out.user_id, out.model_dump(mode="json"))
+        return out
 
     def transition_status(
         self, order_id: str, *, to_status: str, actor: str = "simulator", note: str = ""
@@ -495,4 +500,6 @@ class OrderService:
             note=note or f"Advanced to {to_status}.",
         )
         self.db.commit()
-        return self._serialize_order(order)
+        out = self._serialize_order(order)
+        order_event_hub.publish(out.user_id, out.model_dump(mode="json"))
+        return out

@@ -37,6 +37,14 @@ import type {
 } from '../types'
 
 const MAX_CHAT_LENGTH = 2000
+const ACTIVE_ORDER_STATUSES = new Set(['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY'])
+const ORDER_POLL_FALLBACK_MS = 10000
+const ORDER_SSE_INITIAL_RETRY_MS = 1000
+const ORDER_SSE_MAX_RETRY_MS = 15000
+
+function pickActiveOrder(orders: OrderRecord[]): OrderRecord | null {
+  return orders.find((o) => ACTIVE_ORDER_STATUSES.has(o.status)) || null
+}
 
 function convKeyForUser(userId: string): string {
   return `twiggy_genie_active_conv:${userId}`
@@ -90,30 +98,85 @@ export function GenieChatPage({
   const [cartNotice, setCartNotice] = useState('')
   const [cartError, setCartError] = useState('')
   const [activeOrder, setActiveOrder] = useState<OrderRecord | null>(null)
+  const [orderStreamConnected, setOrderStreamConnected] = useState(false)
 
   const refreshActiveOrder = async () => {
     try {
       const orders = await api.listOrders()
-      const live = orders.find((o) =>
-        ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY'].includes(o.status),
-      )
-      setActiveOrder(live || null)
+      setActiveOrder(pickActiveOrder(orders))
     } catch {
       // ignore transient poll failure
     }
   }
 
+  // Push order status changes over authenticated per-user SSE with auto-reconnect
   useEffect(() => {
-    void refreshActiveOrder()
+    let cancelled = false
+    let retryDelay = ORDER_SSE_INITIAL_RETRY_MS
+    let retryTimer: number | null = null
+    let controller: AbortController | null = null
+
+    const connect = async () => {
+      if (cancelled) return
+      controller = new AbortController()
+      try {
+        await api.streamOrders({
+          signal: controller.signal,
+          onOpen: () => {
+            if (cancelled) return
+            retryDelay = ORDER_SSE_INITIAL_RETRY_MS
+            setOrderStreamConnected(true)
+          },
+          onSnapshot: (orders) => {
+            if (cancelled) return
+            setActiveOrder((prev) => {
+              const latestActive = pickActiveOrder(orders)
+              if (latestActive) return latestActive
+              // Preserve a just-placed terminal banner only if it isn't stale on reconnect
+              return prev && ACTIVE_ORDER_STATUSES.has(prev.status) ? null : prev
+            })
+          },
+          onOrderUpdate: (order) => {
+            if (cancelled) return
+            setActiveOrder((prev) => {
+              if (ACTIVE_ORDER_STATUSES.has(order.status)) return order
+              if (prev && prev.id === order.id) return order
+              return prev
+            })
+          },
+        })
+      } catch {
+        if (cancelled) return
+        setOrderStreamConnected(false)
+        void refreshActiveOrder()
+        const wait = retryDelay
+        retryDelay = Math.min(ORDER_SSE_MAX_RETRY_MS, retryDelay * 2)
+        retryTimer = window.setTimeout(() => {
+          void connect()
+        }, wait)
+      }
+    }
+
+    void connect()
+
+    return () => {
+      cancelled = true
+      setOrderStreamConnected(false)
+      if (retryTimer !== null) window.clearTimeout(retryTimer)
+      controller?.abort()
+    }
   }, [profile.user_id])
 
+  // Keep 10-second polling strictly as a fallback when SSE is disconnected
   useEffect(() => {
-    if (!activeOrder) return
-    const timer = setInterval(() => {
+    if (orderStreamConnected || !activeOrder || !ACTIVE_ORDER_STATUSES.has(activeOrder.status)) {
+      return
+    }
+    const timer = window.setInterval(() => {
       void refreshActiveOrder()
-    }, 10000)
-    return () => clearInterval(timer)
-  }, [activeOrder?.id, activeOrder?.status])
+    }, ORDER_POLL_FALLBACK_MS)
+    return () => window.clearInterval(timer)
+  }, [orderStreamConnected, activeOrder?.id, activeOrder?.status])
   const [quickRestaurants, setQuickRestaurants] = useState<Restaurant[]>([])
   const [error, setError] = useState('')
 
@@ -220,7 +283,16 @@ export function GenieChatPage({
       if (res.preview) setActivePreview(res.preview)
       if (res.order) {
         setActivePreview(null)
-        void refreshActiveOrder()
+        const incomingOrder = res.order
+        if (incomingOrder.status) {
+          setActiveOrder((prev) => {
+            if (ACTIVE_ORDER_STATUSES.has(incomingOrder.status)) return incomingOrder
+            if (prev && prev.id === incomingOrder.id) return incomingOrder
+            return prev
+          })
+        } else {
+          void refreshActiveOrder()
+        }
       }
       setMessages((prev) => [
         ...prev,
@@ -296,12 +368,13 @@ export function GenieChatPage({
     setCartError('')
     setPlacingOrder(true)
     try {
-      await api.placeOrder(activePreview.confirmation_id, highValueAck)
+      const placed = await api.placeOrder(activePreview.confirmation_id, highValueAck)
       setActivePreview(null)
       setHighValueAck(false)
+      if (placed?.status) setActiveOrder(placed)
+      else void refreshActiveOrder()
       setCartNotice('Order placed! Track it in Orders.')
       onCartUpdated(await api.getCart())
-      void refreshActiveOrder()
     } catch (e) {
       setCartError(e instanceof Error ? e.message : 'Order placement failed')
     } finally {
