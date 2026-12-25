@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { AlertCircle, Eye, EyeOff, Flame, Loader2, MapPin } from 'lucide-react'
-import { api, setStoredToken } from '../lib/api'
+import { ApiError, api, setStoredToken } from '../lib/api'
 import { useI18n } from '../i18n'
 import { buildFoodSvgFallback } from '../lib/foodImages'
 import { LanguageSwitcher } from './LanguageSwitcher'
@@ -66,6 +66,11 @@ const COLLAGE_COL_B = [
 
 const DEMO_PASSWORD = import.meta.env.VITE_DEMO_USER_PASSWORD || 'TwiggyDemo2026!'
 
+const DATASET_CITIES = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune'] as const
+const DATASET_ALLERGENS = ['dairy', 'egg', 'gluten', 'peanut', 'shellfish', 'soy', 'tree_nut'] as const
+
+type AuthMode = 'signin' | 'signup'
+
 interface Props {
   onAuthenticated: (userId: string) => void
 }
@@ -73,12 +78,31 @@ interface Props {
 export function AuthPage({ onAuthenticated }: Props) {
   const { t } = useI18n()
   const prefersReduced = useReducedMotion()
+  const [mode, setMode] = useState<AuthMode>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [fullName, setFullName] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
+  const [city, setCity] = useState<string>('Bengaluru')
+  const [diet, setDiet] = useState<'veg' | 'nonveg' | 'jain' | 'eggetarian'>('veg')
+  const [allergens, setAllergens] = useState<string[]>([])
+  const [defaultBudget, setDefaultBudget] = useState<string>('500')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [activeDemoId, setActiveDemoId] = useState<string | null>(null)
+
+  const switchMode = (next: AuthMode) => {
+    setMode(next)
+    setError('')
+  }
+
+  const toggleAllergen = (token: string) => {
+    setAllergens((prev) =>
+      prev.includes(token) ? prev.filter((a) => a !== token) : [...prev, token],
+    )
+  }
 
   const performLogin = async (loginEmail: string, loginPassword: string, demoId?: string) => {
     setError('')
@@ -100,10 +124,69 @@ export function AuthPage({ onAuthenticated }: Props) {
     }
   }
 
+  const performSignup = async () => {
+    const trimmedName = fullName.trim()
+    const trimmedEmail = email.trim()
+    const parsedBudget = Number(defaultBudget)
+
+    if (!trimmedName || !trimmedEmail || !password || !confirmPassword) {
+      setError(t('missingFieldsError'))
+      return
+    }
+    if (password.length < 8) {
+      setError(t('passwordShortError'))
+      return
+    }
+    if (password !== confirmPassword) {
+      setError(t('passwordMismatchError'))
+      return
+    }
+    if (!Number.isFinite(parsedBudget) || parsedBudget < 50 || parsedBudget > 100000) {
+      setError(t('invalidBudgetError'))
+      return
+    }
+
+    setError('')
+    setLoading(true)
+    setActiveDemoId(null)
+    try {
+      const res = await api.register({
+        full_name: trimmedName,
+        email: trimmedEmail,
+        password,
+        city,
+        diet,
+        allergens,
+        default_budget: Math.round(parsedBudget),
+      })
+      setStoredToken(res.access_token)
+      onAuthenticated(res.user_id)
+    } catch (err) {
+      if (
+        (err instanceof ApiError && err.status === 409) ||
+        (err instanceof Error && /already exists|already registered|duplicate|conflict/i.test(err.message))
+      ) {
+        setError(t('duplicateEmailError'))
+      } else {
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Could not create account. Please check your details.',
+        )
+      }
+    } finally {
+      setLoading(false)
+    }
+  }
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
+    if (mode === 'signup') {
+      void performSignup()
+      return
+    }
     if (!email.trim() || !password) {
-      setError('Please enter both your email address and password.')
+      setError(t('emptyCredentialsError'))
       return
     }
     void performLogin(email, password)
@@ -221,12 +304,52 @@ export function AuthPage({ onAuthenticated }: Props) {
           transition={{ duration: prefersReduced ? 0 : 0.35 }}
           className="w-full max-w-md rounded-3xl border border-[#F0DFD0] bg-white p-6 shadow-[0_22px_55px_-22px_rgba(31,26,23,0.18)] sm:p-8"
         >
-          <div className="mb-6 flex items-start justify-between gap-3">
+          <div className="mb-5 flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="font-display text-3xl font-bold text-[#1F1A17]">{t('welcomeBack')}</h2>
-              <p className="mt-1 text-sm text-[#6B5E55]">{t('loginSubtitle')}</p>
+              <h2 className="font-display text-3xl font-bold text-[#1F1A17]">
+                {mode === 'signin' ? t('welcomeBack') : t('createAccountTitle')}
+              </h2>
+              <p className="mt-1 text-sm text-[#6B5E55]">
+                {mode === 'signin' ? t('loginSubtitle') : t('signupSubtitle')}
+              </p>
             </div>
             <LanguageSwitcher variant="light" />
+          </div>
+
+          {/* Sign in / Create account toggle inside the card */}
+          <div
+            role="tablist"
+            aria-label="Authentication mode"
+            className="mb-5 grid grid-cols-2 gap-1 rounded-xl border border-[#EDE0D4] bg-[#FFF7EF] p-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'signin'}
+              data-testid="auth-tab-signin"
+              onClick={() => switchMode('signin')}
+              className={`rounded-lg py-2 text-xs font-semibold transition ${
+                mode === 'signin'
+                  ? 'bg-white text-[#1F1A17] shadow-sm'
+                  : 'text-[#7A6B60] hover:text-[#1F1A17]'
+              }`}
+            >
+              {t('signIn')}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'signup'}
+              data-testid="auth-tab-signup"
+              onClick={() => switchMode('signup')}
+              className={`rounded-lg py-2 text-xs font-semibold transition ${
+                mode === 'signup'
+                  ? 'bg-white text-[#1F1A17] shadow-sm'
+                  : 'text-[#7A6B60] hover:text-[#1F1A17]'
+              }`}
+            >
+              {t('createAccount')}
+            </button>
           </div>
 
           {error && (
@@ -240,7 +363,25 @@ export function AuthPage({ onAuthenticated }: Props) {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+          <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
+            {mode === 'signup' && (
+              <div>
+                <label htmlFor="signup-fullname" className="mb-1 block text-xs font-semibold text-[#3D332C]">
+                  {t('fullNameLabel')}
+                </label>
+                <input
+                  id="signup-fullname"
+                  type="text"
+                  autoComplete="name"
+                  required
+                  placeholder={t('fullNamePlaceholder')}
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  className="w-full rounded-xl border border-[#E5D7C9] bg-[#FFFBF7] px-3.5 py-2.5 text-sm text-[#1F1A17] outline-none transition placeholder:text-[#A39386] focus:border-[#F25C22] focus:ring-2 focus:ring-[#F25C22]/20"
+                />
+              </div>
+            )}
+
             <div>
               <label htmlFor="login-email" className="mb-1.5 block text-xs font-semibold text-[#3D332C]">
                 {t('emailLabel')}
@@ -265,7 +406,7 @@ export function AuthPage({ onAuthenticated }: Props) {
                 <input
                   id="login-password"
                   type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
+                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                   required
                   placeholder={t('passwordPlaceholder')}
                   value={password}
@@ -283,13 +424,141 @@ export function AuthPage({ onAuthenticated }: Props) {
               </div>
             </div>
 
+            {mode === 'signup' && (
+              <>
+                <div>
+                  <label htmlFor="signup-confirm-password" className="mb-1 block text-xs font-semibold text-[#3D332C]">
+                    {t('confirmPasswordLabel')}
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="signup-confirm-password"
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      required
+                      placeholder={t('confirmPasswordPlaceholder')}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      className="w-full rounded-xl border border-[#E5D7C9] bg-[#FFFBF7] py-2.5 pl-3.5 pr-11 text-sm text-[#1F1A17] outline-none transition placeholder:text-[#A39386] focus:border-[#F25C22] focus:ring-2 focus:ring-[#F25C22]/20"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword((s) => !s)}
+                      aria-label={showConfirmPassword ? t('hidePassword') : t('showPassword')}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[#7A6B60] transition hover:bg-[#F5E9DE] hover:text-[#1F1A17] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F25C22]"
+                    >
+                      {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label htmlFor="signup-city" className="mb-1 block text-xs font-semibold text-[#3D332C]">
+                      {t('cityLabel')}
+                    </label>
+                    <select
+                      id="signup-city"
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      className="w-full rounded-xl border border-[#E5D7C9] bg-[#FFFBF7] px-2.5 py-2.5 text-sm text-[#1F1A17] outline-none focus:border-[#F25C22] focus:ring-2 focus:ring-[#F25C22]/20"
+                    >
+                      {DATASET_CITIES.map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label htmlFor="signup-diet" className="mb-1 block text-xs font-semibold text-[#3D332C]">
+                      {t('dietLabel')}
+                    </label>
+                    <select
+                      id="signup-diet"
+                      value={diet}
+                      onChange={(e) => setDiet(e.target.value as 'veg' | 'nonveg' | 'jain' | 'eggetarian')}
+                      className="w-full rounded-xl border border-[#E5D7C9] bg-[#FFFBF7] px-2.5 py-2.5 text-sm text-[#1F1A17] outline-none focus:border-[#F25C22] focus:ring-2 focus:ring-[#F25C22]/20"
+                    >
+                      <option value="veg">{t('dietVeg')}</option>
+                      <option value="nonveg">{t('dietNonveg')}</option>
+                      <option value="jain">{t('dietJain')}</option>
+                      <option value="eggetarian">{t('dietEggetarian')}</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label htmlFor="signup-budget" className="mb-1 block text-xs font-semibold text-[#3D332C]">
+                      {t('budgetLabel')}
+                    </label>
+                    <input
+                      id="signup-budget"
+                      type="number"
+                      min={50}
+                      max={100000}
+                      required
+                      value={defaultBudget}
+                      onChange={(e) => setDefaultBudget(e.target.value)}
+                      className="w-full rounded-xl border border-[#E5D7C9] bg-[#FFFBF7] px-3 py-2.5 text-sm text-[#1F1A17] outline-none focus:border-[#F25C22] focus:ring-2 focus:ring-[#F25C22]/20"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <span className="mb-1.5 block text-xs font-semibold text-[#3D332C]">
+                    {t('allergensLabel')}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('allergensLabel')}>
+                    <button
+                      type="button"
+                      data-testid="signup-allergen-none"
+                      aria-pressed={allergens.length === 0}
+                      onClick={() => setAllergens([])}
+                      className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+                        allergens.length === 0
+                          ? 'border-emerald-600 bg-emerald-600 text-white'
+                          : 'border-[#E5D7C9] bg-[#FFFBF7] text-[#6B5E55] hover:border-[#F25C22]'
+                      }`}
+                    >
+                      {t('allergenNone')}
+                    </button>
+                    {DATASET_ALLERGENS.map((alg) => {
+                      const active = allergens.includes(alg)
+                      return (
+                        <button
+                          key={alg}
+                          type="button"
+                          data-testid={`signup-allergen-${alg}`}
+                          aria-pressed={active}
+                          onClick={() => toggleAllergen(alg)}
+                          className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold capitalize transition ${
+                            active
+                              ? 'border-[#F25C22] bg-[#F25C22] text-white'
+                              : 'border-[#E5D7C9] bg-[#FFFBF7] text-[#6B5E55] hover:border-[#F25C22]'
+                          }`}
+                        >
+                          {alg.replace('_', ' ')}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              </>
+            )}
+
             <button
               type="submit"
+              data-testid={mode === 'signup' ? 'signup-submit' : 'signin-submit'}
               disabled={loading}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#F25C22] py-3 text-sm font-semibold text-white shadow-[0_10px_24px_-10px_rgba(242,92,34,0.65)] transition hover:bg-[#D94A14] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F25C22] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-65"
             >
               {loading && !activeDemoId && <Loader2 className="h-4 w-4 animate-spin" />}
-              {loading && !activeDemoId ? t('signingIn') : t('signIn')}
+              {mode === 'signup'
+                ? loading && !activeDemoId
+                  ? t('creatingAccount')
+                  : t('createAccount')
+                : loading && !activeDemoId
+                  ? t('signingIn')
+                  : t('signIn')}
             </button>
           </form>
 
