@@ -7,6 +7,7 @@ Time-of-day and weather act strictly as soft ranking cues.
 from __future__ import annotations
 
 import math
+import re
 import threading
 import time
 from typing import Any
@@ -280,10 +281,15 @@ class SuggestionsService:
 
         scored.sort(key=lambda pair: (-pair[0], pair[1]["price"]))
         picks: list[dict[str, Any]] = []
+        used_base_names: set[str] = set()
         for _, item in scored:
             if item["restaurant_id"] in used_restaurants:
                 continue
+            base_name = re.sub(r"\s*\([^)]*\)\s*", "", item["dish_name"]).strip().lower()
+            if base_name in used_base_names:
+                continue
             used_restaurants.add(item["restaurant_id"])
+            used_base_names.add(base_name)
             picks.append(item)
             if len(picks) >= limit:
                 break

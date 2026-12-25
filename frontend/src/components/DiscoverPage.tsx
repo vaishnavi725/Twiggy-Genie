@@ -365,8 +365,22 @@ export function DiscoverPage({
               ))}
             </div>
           ) : restaurants.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-steel bg-surface p-6 text-xs text-bone-muted">
-              {t('noMatchingRestaurants')}
+            <div className="space-y-2.5 rounded-2xl border border-dashed border-steel bg-surface p-6 text-xs text-bone-muted">
+              <p className="font-semibold text-bone">{t('noMatchingRestaurants')}</p>
+              {openOnly && (
+                <>
+                  <p>
+                    Daytime kitchens run 10:00–23:00 IST and late-night kitchens run 18:00–02:00 IST.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setOpenOnly(false)}
+                    className="rounded-xl bg-molten px-3 py-1.5 text-xs font-bold text-white hover:bg-molten-dark"
+                  >
+                    Show all restaurants
+                  </button>
+                </>
+              )}
             </div>
           ) : (
             restaurants.map((r) => {

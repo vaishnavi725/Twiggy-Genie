@@ -152,7 +152,8 @@ export function App() {
         writeStoredView(me.user_id, 'home')
       } else {
         setPlayIntroSequence(false)
-        setView(readStoredView(me.user_id) || 'home')
+        setView('home')
+        writeStoredView(me.user_id, 'home')
       }
     } catch {
       setStoredToken(null)
@@ -265,22 +266,22 @@ export function App() {
       )}
       <div className="min-h-screen bg-canvas text-bone">
         {/* Warm White Sticky Top Navigation */}
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-steel bg-surface/95 px-2.5 shadow-sm backdrop-blur sm:px-5">
-          <div className="flex min-w-0 items-center gap-3">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-1 border-b border-steel bg-surface/95 px-2 shadow-sm backdrop-blur sm:gap-2 sm:px-5">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <button
               onClick={() => setView('home')}
               aria-label={t('brand')}
               className="flex shrink-0 items-center gap-2"
             >
-              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-molten text-white shadow-sm">
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-molten text-white shadow-sm sm:h-8 sm:w-8 sm:rounded-xl">
                 <Flame className="h-4 w-4" />
               </div>
-              <span className="hidden font-display text-lg font-bold leading-none text-bone sm:inline">
+              <span className="hidden font-display text-lg font-bold leading-none text-bone md:inline">
                 Twiggy Genie
               </span>
             </button>
 
-            <div className="hidden items-center gap-1.5 border-l border-steel pl-3 md:flex">
+            <div className="hidden items-center gap-1.5 border-l border-steel pl-3 xl:flex">
               <span className="tabular-mono inline-flex items-center gap-1.5 rounded-full bg-surface-raised px-2.5 py-0.5 text-[10px] font-medium text-bone-muted">
                 IST {istTime}
               </span>
@@ -292,13 +293,13 @@ export function App() {
                   NO {profile.allergens.join('/')}
                 </span>
               )}
-              <span className="tabular-mono hidden items-center gap-1 rounded-full bg-emeraldv-soft px-2.5 py-0.5 text-[9px] font-semibold text-emeraldv xl:inline-flex">
+              <span className="tabular-mono hidden items-center gap-1 rounded-full bg-emeraldv-soft px-2.5 py-0.5 text-[9px] font-semibold text-emeraldv 2xl:inline-flex">
                 <ShieldCheck className="h-3 w-3" /> Safe Guard
               </span>
             </div>
           </div>
 
-          <nav className="flex shrink-0 items-center gap-0.5 sm:gap-1" aria-label="Main navigation">
+          <nav className="flex min-w-0 shrink-0 items-center gap-0.5 sm:gap-1" aria-label="Main navigation">
             {navItems.map((n) => (
               <button
                 key={n.id}
@@ -306,22 +307,22 @@ export function App() {
                 title={n.label}
                 aria-label={n.label}
                 aria-current={view === n.id ? 'page' : undefined}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-2 py-1.5 text-xs font-semibold transition sm:px-3 ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-xs font-semibold transition sm:rounded-xl sm:px-2.5 lg:px-3 ${
                   view === n.id
                     ? 'bg-molten text-white shadow-sm'
                     : 'text-bone-muted hover:bg-surface-raised hover:text-bone'
                 }`}
               >
                 <n.icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="hidden whitespace-nowrap sm:inline">{n.label}</span>
+                <span className="hidden whitespace-nowrap lg:inline">{n.label}</span>
               </button>
             ))}
-            <LanguageSwitcher className="ml-1" />
+            <LanguageSwitcher className="ml-0.5 sm:ml-1" />
             <button
               onClick={handleLogout}
               title={t('logout')}
               aria-label={t('logout')}
-              className="ml-0.5 rounded-xl p-1.5 text-bone-muted hover:bg-crimsonv-soft hover:text-crimsonv"
+              className="rounded-lg p-1.5 text-bone-muted hover:bg-crimsonv-soft hover:text-crimsonv sm:rounded-xl"
             >
               <LogOut className="h-4 w-4" />
             </button>

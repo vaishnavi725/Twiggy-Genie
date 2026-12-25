@@ -21,13 +21,12 @@ export const ILLUSTRATIVE_PHOTO_NOTE = 'Illustrative photo (freely licensed Wiki
 
 function pickVariantIndex(seedKey: string | undefined, length: number): number {
   if (!seedKey || length <= 1) return 0
-  const digits = seedKey.match(/(\d+)/)
-  if (digits) return Number(digits[1]) % length
-  let hash = 0
+  let hash = 2166136261
   for (let i = 0; i < seedKey.length; i += 1) {
-    hash = (hash * 31 + seedKey.charCodeAt(i)) >>> 0
+    hash ^= seedKey.charCodeAt(i)
+    hash = Math.imul(hash, 16777619)
   }
-  return hash % length
+  return (hash >>> 0) % length
 }
 
 export function buildFoodSvgFallback(label: string): string {

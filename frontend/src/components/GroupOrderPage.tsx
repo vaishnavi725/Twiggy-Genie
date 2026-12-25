@@ -37,6 +37,7 @@ export function GroupOrderPage({
   const [joinCode, setJoinCode] = useState('')
   const [copied, setCopied] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
@@ -155,15 +156,18 @@ export function GroupOrderPage({
   }
 
   const handleCancelGroup = async () => {
-    if (!activeGroup) return
+    if (!activeGroup || cancelling) return
     setError('')
+    setCancelling(true)
     try {
       const updated = await api.cancelGroupOrder(activeGroup.share_code)
       setActiveGroup(updated)
-      await loadList()
+      void loadList()
       setNotice('Group order cancelled.')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not cancel group order.')
+    } finally {
+      setCancelling(false)
     }
   }
 
@@ -443,10 +447,11 @@ export function GroupOrderPage({
                   </button>
                   <button
                     type="button"
+                    disabled={cancelling}
                     onClick={handleCancelGroup}
-                    className="w-full rounded-xl border border-steel py-2 text-xs font-semibold text-crimsonv hover:bg-crimsonv-soft"
+                    className="w-full rounded-xl border border-steel py-2 text-xs font-semibold text-crimsonv hover:bg-crimsonv-soft disabled:opacity-50"
                   >
-                    Cancel Group Order
+                    {cancelling ? 'Cancelling...' : 'Cancel Group Order'}
                   </button>
                 </div>
               )}

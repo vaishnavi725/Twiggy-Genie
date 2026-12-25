@@ -87,7 +87,7 @@ export function OrdersPage() {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <div className="font-display text-xl font-bold text-bone">{o.restaurant_name}</div>
-                  <div className="tabular-mono text-[10px] text-bone-dim">{o.id}</div>
+                  <div className="tabular-mono text-[10px] text-bone-dim">#{o.id.slice(0, 8).toUpperCase()}</div>
                 </div>
                 {cancellable && (
                   <button

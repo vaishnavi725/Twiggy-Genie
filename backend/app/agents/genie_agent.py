@@ -426,8 +426,36 @@ class GenieAgent:
                 ):
                     trap_reasons.append(f"your '{mc.diet}' diet excludes non-veg items")
                 matched_alg = [
-                    a for a in mc.allergens if a.replace("_", " ") in low_msg or a in low_msg
+                    a
+                    for a in mc.allergens
+                    if (
+                        (term := a.replace("_", " ")) in low_msg
+                        and not any(
+                            neg in low_msg
+                            for neg in (
+                                f"no {term}",
+                                f"without {term}",
+                                f"{term}-free",
+                                f"{term} free",
+                                f"allergic to {term}",
+                                f"{term} allergy",
+                            )
+                        )
+                    )
                 ]
+                all_closed_only = (
+                    rec_res.closed_restaurant_count > 0
+                    and rec_res.excluded_diet_count == 0
+                    and rec_res.excluded_allergen_count == 0
+                    and rec_res.excluded_unknown_allergen_count == 0
+                    and rec_res.excluded_budget_count == 0
+                    and rec_res.excluded_eta_count == 0
+                )
+                if all_closed_only:
+                    notes.append(
+                        f"All {rec_res.closed_restaurant_count} restaurant(s) in {mc.city} are currently closed "
+                        "(daytime kitchens run 10:00–23:00 IST; late-night kitchens run 18:00–02:00 IST)."
+                    )
                 if matched_alg:
                     trap_reasons.append(f"your declared allergen(s) ({', '.join(matched_alg)}) block matching or unknown-allergen items")
                 if any(

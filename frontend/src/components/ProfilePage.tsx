@@ -47,7 +47,7 @@ export function ProfilePage({ profile, onUpdated }: Props) {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5 p-4 md:p-6">
+    <div className="mx-auto max-w-3xl space-y-5 p-4 pb-24 md:p-6 md:pb-24">
       <div className="border-b border-steel pb-3">
         <div className="tabular-mono text-[10px] uppercase tracking-[0.12em] text-bone-dim">
           {t('profileEyebrow')}
