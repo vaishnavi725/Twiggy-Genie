@@ -237,6 +237,7 @@ export interface GroupOrderItem {
 }
 
 export interface GroupOrderParticipant {
+  participant_key?: string
   name: string
   item_count: number
   subtotal: number

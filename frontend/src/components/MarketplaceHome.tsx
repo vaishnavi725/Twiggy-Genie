@@ -64,10 +64,12 @@ export function MarketplaceHome({ profile, onOpenRestaurant, onAskGenie }: Props
   const [error, setError] = useState('')
   const [weatherMode, setWeatherMode] = useState<string>('auto')
   const [suggestions, setSuggestions] = useState<ContextualSuggestionsResponse | null>(null)
+  const [suggestionsLoading, setSuggestionsLoading] = useState(false)
   const reqRef = useRef(0)
 
   useEffect(() => {
     let active = true
+    setSuggestionsLoading(true)
     void api
       .getSuggestions({ city, weather: weatherMode, limit: 4 })
       .then((res) => {
@@ -75,6 +77,9 @@ export function MarketplaceHome({ profile, onOpenRestaurant, onAskGenie }: Props
       })
       .catch(() => {
         if (active) setSuggestions(null)
+      })
+      .finally(() => {
+        if (active) setSuggestionsLoading(false)
       })
     return () => {
       active = false
@@ -287,7 +292,7 @@ export function MarketplaceHome({ profile, onOpenRestaurant, onAskGenie }: Props
             </div>
           </div>
 
-          <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className={`mt-3 grid gap-2.5 transition-opacity sm:grid-cols-2 lg:grid-cols-4 ${suggestionsLoading ? 'opacity-60' : 'opacity-100'}`}>
             {suggestions.suggestions.map((item) => (
               <button
                 key={item.dish_id}

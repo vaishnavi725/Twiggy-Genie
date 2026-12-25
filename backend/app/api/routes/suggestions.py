@@ -1,5 +1,7 @@
 """Time-of-day (IST) & weather-aware safe food suggestion endpoint."""
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
@@ -15,7 +17,10 @@ router = APIRouter(prefix="/api/suggestions", tags=["suggestions"])
 @router.get("")
 def get_contextual_suggestions(
     city: str | None = Query(default=None),
-    weather: str | None = Query(default="auto", description="auto | rainy | hot | cold | clear"),
+    weather: Literal["auto", "rainy", "hot", "cold", "clear"] = Query(
+        default="auto",
+        description="auto | rainy | hot | cold | clear",
+    ),
     limit: int = Query(default=6, ge=1, le=12),
     current_user: User = Depends(get_current_user),
     clock: Clock = Depends(get_clock),

@@ -229,4 +229,91 @@ describe('Bonus features: Contextual Suggestions & Group Orders', () => {
       expect(onImported).toHaveBeenCalledTimes(1)
     })
   })
+
+  it('GroupOrderPage extracts share code from pasted full URL and labels closed safe dishes clearly', async () => {
+    const closedGroup: GroupOrder = {
+      ...mockGroup,
+      is_orderable_now: false,
+      open_status_reason: 'Outside hours',
+      participants: [
+        { participant_key: 'pk-1', name: 'Priya', item_count: 1, subtotal: 343, items: mockGroup.items },
+        { participant_key: 'pk-2', name: 'Priya', item_count: 1, subtotal: 343, items: [{ ...mockGroup.items[0], id: 'gi-2', is_mine: false }] },
+      ],
+    }
+    vi.spyOn(api, 'listGroupOrders').mockResolvedValue([])
+    vi.spyOn(api, 'searchRestaurants').mockResolvedValue({
+      items: [],
+      total: 0,
+      page: 1,
+      page_size: 30,
+      has_more: false,
+    })
+    const getSpy = vi.spyOn(api, 'getGroupOrder').mockResolvedValueOnce(closedGroup)
+    vi.spyOn(api, 'getMenu').mockResolvedValueOnce({
+      restaurant: {
+        id: 'R001',
+        name: 'Chaat Hub 1',
+        city: 'Bengaluru',
+        cuisine: 'South Indian',
+        description: '',
+        lat: 12.97,
+        lng: 77.59,
+        rating: 4.5,
+        open_hours: '10:00-23:00',
+        is_open: true,
+        is_orderable_now: false,
+        open_status_reason: 'Outside hours',
+        price_band: 2,
+        eta_minutes: 20,
+        distance_km: 1,
+        matching_safe_dishes: 1,
+        injection_flagged: false,
+      },
+      dishes: [
+        {
+          id: 'D0003',
+          restaurant_id: 'R001',
+          restaurant_name: 'Chaat Hub 1',
+          name: 'Rava Upma',
+          veg_type: 'veg',
+          jain_friendly: false,
+          spice_level: 1,
+          allergens_known: true,
+          allergens: [],
+          price: 343,
+          prep_minutes: 10,
+          rating: 4.3,
+          allowed_for_user: true,
+          safety_reason: '',
+          diet_ok: true,
+          allergen_ok: true,
+          unknown_allergens: false,
+          is_ambiguous_name: false,
+          duplicate_variant_ids: [],
+        },
+      ],
+      excluded_count: 0,
+      excluded_summary: [],
+    })
+
+    render(
+      <GroupOrderPage
+        profile={mockProfile}
+        onCartImported={vi.fn()}
+        onShareCodeChange={vi.fn()}
+      />,
+    )
+
+    fireEvent.change(screen.getByLabelText(/Have a share code/i), {
+      target: { value: 'https://twiggy-genie-w6zy.vercel.app/group/TEAM42' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^Open$/i }))
+
+    await waitFor(() => {
+      expect(getSpy).toHaveBeenCalledWith('TEAM42')
+    })
+    expect(await screen.findByText('GROUP OPEN')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Closed now/i })).toBeDisabled()
+    expect(screen.getAllByText('Priya')).toHaveLength(2)
+  })
 })

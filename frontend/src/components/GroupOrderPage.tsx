@@ -33,6 +33,7 @@ export function GroupOrderPage({
   const [selectedRestId, setSelectedRestId] = useState('')
   const [title, setTitle] = useState(`${profile.full_name || 'Friends'}'s Lunch`)
   const [menu, setMenu] = useState<Dish[]>([])
+  const [menuLoading, setMenuLoading] = useState(false)
   const [joinCode, setJoinCode] = useState('')
   const [copied, setCopied] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -47,10 +48,20 @@ export function GroupOrderPage({
     }
   }
 
-  const openGroup = async (code: string) => {
+  const extractCode = (raw: string): string => {
+    const trimmed = raw.trim()
+    const match = trimmed.match(/\/group\/([A-Za-z0-9_-]+)/i)
+    return match ? match[1] : trimmed
+  }
+
+  const openGroup = async (rawCode: string) => {
+    const code = extractCode(rawCode)
+    if (!code) return
     setError('')
     setNotice('')
     setLoading(true)
+    setMenu([])
+    setMenuLoading(true)
     try {
       const g = await api.getGroupOrder(code)
       setActiveGroup(g)
@@ -61,8 +72,13 @@ export function GroupOrderPage({
       setError(e instanceof Error ? e.message : 'Could not open group order.')
     } finally {
       setLoading(false)
+      setMenuLoading(false)
     }
   }
+
+  useEffect(() => {
+    setTitle(`${profile.full_name || 'Friends'}'s Lunch`)
+  }, [profile.user_id, profile.full_name])
 
   useEffect(() => {
     void loadList()
@@ -319,8 +335,12 @@ export function GroupOrderPage({
             <div className="rounded-2xl border border-steel bg-surface p-4 shadow-panel">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="truncate font-display text-xl font-bold text-bone">{activeGroup.title}</h2>
-                <span className="rounded-full bg-surface-raised px-2.5 py-0.5 text-[10px] font-bold text-bone-muted">
-                  {activeGroup.status}
+                <span className="shrink-0 rounded-full bg-surface-raised px-2.5 py-0.5 text-[10px] font-bold text-bone-muted">
+                  {activeGroup.is_expired && activeGroup.status === 'OPEN'
+                    ? 'EXPIRED'
+                    : activeGroup.status === 'OPEN'
+                    ? 'GROUP OPEN'
+                    : activeGroup.status}
                 </span>
               </div>
               <div className="mt-1 text-xs text-bone-muted">
@@ -373,7 +393,7 @@ export function GroupOrderPage({
               ) : (
                 <div className="space-y-3">
                   {activeGroup.participants.map((p) => (
-                    <div key={p.name} className="rounded-xl border border-steel bg-canvas p-3">
+                    <div key={p.participant_key || p.name} className="rounded-xl border border-steel bg-canvas p-3">
                       <div className="mb-1.5 flex items-center justify-between text-xs">
                         <span className="font-bold text-bone">{p.name}</span>
                         <span className="tabular-mono text-bone-muted">₹{p.subtotal}</span>
@@ -415,7 +435,7 @@ export function GroupOrderPage({
                   <button
                     type="button"
                     data-testid="group-import-btn"
-                    disabled={activeGroup.item_count === 0 || !activeGroup.is_orderable_now}
+                    disabled={activeGroup.item_count === 0 || !activeGroup.is_orderable_now || activeGroup.is_expired}
                     onClick={handleImportToCart}
                     className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emeraldv py-2.5 text-xs font-bold text-canvas hover:opacity-90 disabled:opacity-45"
                   >
@@ -445,9 +465,27 @@ export function GroupOrderPage({
               </span>
             </div>
 
+            {menuLoading ? (
+              <div data-testid="group-menu-loading" className="grid gap-2.5 sm:grid-cols-2">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="h-24 animate-pulse rounded-xl border border-steel bg-canvas" />
+                ))}
+              </div>
+            ) : (
             <div className="grid max-h-[560px] gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2">
               {menu.map((dish) => {
-                const blocked = !dish.allowed_for_user || !activeGroup.is_orderable_now || activeGroup.status !== 'OPEN'
+                const blocked =
+                  !dish.allowed_for_user ||
+                  !activeGroup.is_orderable_now ||
+                  activeGroup.status !== 'OPEN' ||
+                  activeGroup.is_expired
+                const btnLabel = !dish.allowed_for_user
+                  ? 'Blocked'
+                  : activeGroup.is_expired
+                  ? 'Expired'
+                  : !activeGroup.is_orderable_now
+                  ? 'Closed now'
+                  : 'Add'
                 return (
                   <div
                     key={dish.id}
@@ -481,12 +519,13 @@ export function GroupOrderPage({
                       onClick={() => handleAddItem(dish.id)}
                       className="mt-2 inline-flex items-center justify-center gap-1 rounded-lg bg-molten py-1.5 text-[11px] font-bold text-white hover:bg-molten-dark disabled:cursor-not-allowed disabled:bg-surface-raised disabled:text-bone-dim"
                     >
-                      <Plus className="h-3.5 w-3.5" /> Add
+                      <Plus className="h-3.5 w-3.5" /> {btnLabel}
                     </button>
                   </div>
                 )
               })}
             </div>
+            )}
           </div>
         </div>
       )}

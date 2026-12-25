@@ -207,6 +207,7 @@ export function App() {
     const onPopState = () => {
       if (!profile) return
       const target = resolveViewFromPath(window.location.pathname) || 'home'
+      setGroupShareCode(extractGroupCodeFromPath(window.location.pathname))
       setView(target)
     }
     window.addEventListener('popstate', onPopState)

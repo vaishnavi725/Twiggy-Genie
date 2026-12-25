@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -83,7 +84,7 @@ class GroupOrderService:
         subtotal = sum(r.unit_price_snapshot * r.quantity for r in rows)
         delivery_fee = self.settings.delivery_fee_inr if rows else 0
 
-        by_participant: dict[str, list[dict[str, Any]]] = {}
+        by_participant: dict[str, dict[str, Any]] = {}
         items_out: list[dict[str, Any]] = []
         for r in rows:
             item_dict = {
@@ -97,7 +98,16 @@ class GroupOrderService:
                 "line_total": r.unit_price_snapshot * r.quantity,
             }
             items_out.append(item_dict)
-            by_participant.setdefault(r.participant_name, []).append(item_dict)
+            pkey = hashlib.sha256(f"{group.id}:{r.participant_user_id}".encode("utf-8")).hexdigest()[:12]
+            bucket = by_participant.get(r.participant_user_id)
+            if bucket is None:
+                bucket = {
+                    "participant_key": pkey,
+                    "name": r.participant_name,
+                    "items": [],
+                }
+                by_participant[r.participant_user_id] = bucket
+            bucket["items"].append(item_dict)
 
         expired = _ensure_utc(group.expires_at) < datetime.now(timezone.utc)
         return {
@@ -116,12 +126,13 @@ class GroupOrderService:
             "items": items_out,
             "participants": [
                 {
-                    "name": name,
-                    "item_count": sum(i["quantity"] for i in p_items),
-                    "subtotal": sum(i["line_total"] for i in p_items),
-                    "items": p_items,
+                    "participant_key": b["participant_key"],
+                    "name": b["name"],
+                    "item_count": sum(i["quantity"] for i in b["items"]),
+                    "subtotal": sum(i["line_total"] for i in b["items"]),
+                    "items": b["items"],
                 }
-                for name, p_items in by_participant.items()
+                for b in by_participant.values()
             ],
             "item_count": sum(r.quantity for r in rows),
             "subtotal": subtotal,
@@ -190,7 +201,7 @@ class GroupOrderService:
             )
             if g.id not in seen
         ]
-        all_groups = sorted(hosted + extra, key=lambda g: g.created_at, reverse=True)
+        all_groups = sorted(hosted + extra, key=lambda g: _ensure_utc(g.created_at), reverse=True)
         return [self._serialize(g, viewer_user_id=user_id) for g in all_groups]
 
     def get_group(self, share_code: str, *, viewer_user_id: str) -> dict[str, Any]:
@@ -299,6 +310,8 @@ class GroupOrderService:
         group = self._get_group_by_code(share_code, for_update=True)
         if group.status != "OPEN":
             raise ConflictError("GROUP_NOT_OPEN", f"Cannot edit items when group order is {group.status}.")
+        if _ensure_utc(group.expires_at) < datetime.now(timezone.utc):
+            raise GuardrailViolationError("GROUP_EXPIRED", "This group order link has expired.")
         item = self.db.execute(
             select(GroupOrderItem).where(
                 GroupOrderItem.id == item_id,
@@ -320,6 +333,8 @@ class GroupOrderService:
             raise ForbiddenError("Only the group order host can move items to checkout.")
         if group.status != "OPEN":
             raise ConflictError("GROUP_NOT_OPEN", f"This group order is already {group.status}.")
+        if _ensure_utc(group.expires_at) < datetime.now(timezone.utc):
+            raise GuardrailViolationError("GROUP_EXPIRED", "This group order link has expired.")
         rows = list(
             self.db.execute(
                 select(GroupOrderItem).where(GroupOrderItem.group_order_id == group.id)
@@ -365,16 +380,53 @@ class GroupOrderService:
         if not delivery_check.allowed:
             raise GuardrailViolationError(delivery_check.code, delivery_check.reason)
 
-        # Aggregate quantities per dish_id so cart contains clean combined lines
+        # Aggregate quantities per dish_id and reject exceeding max_item_quantity (never silently clamp)
         qty_by_dish: dict[str, int] = {}
         for r in rows:
-            qty_by_dish[r.dish_id] = qty_by_dish.get(r.dish_id, 0) + r.quantity
+            next_qty = qty_by_dish.get(r.dish_id, 0) + r.quantity
+            if next_qty > self.settings.max_item_quantity:
+                raise GuardrailViolationError(
+                    "INVALID_QUANTITY",
+                    f"Combined quantity for '{r.dish_name_snapshot}' ({next_qty}) exceeds the maximum of {self.settings.max_item_quantity}.",
+                )
+            qty_by_dish[r.dish_id] = next_qty
+
+        # Enforce host's own diet & allergen rules BEFORE replacing host's cart or locking the group
+        # so the host never ends up with an un-orderable cart that fails preview_order.
+        blocked_for_host: list[str] = []
+        for dish_id in qty_by_dish:
+            dish = snap.dishes_by_id.get(dish_id)
+            if not dish:
+                raise NotFoundError("Dish", dish_id)
+            d_res = evaluate_diet_safety(
+                dish_name=dish.name,
+                veg_type=dish.veg_type,
+                jain_friendly=dish.jain_friendly,
+                user_diet=profile.diet,
+            )
+            if not d_res.allowed:
+                blocked_for_host.append(d_res.reason)
+                continue
+            a_res = evaluate_allergen_safety(
+                dish_name=dish.name,
+                dish_allergens_known=dish.allergens_known,
+                dish_allergens=snap.get_allergens(dish.id),
+                user_allergens=list(profile.allergens or []),
+            )
+            if not a_res.allowed:
+                blocked_for_host.append(a_res.reason)
+        if blocked_for_host:
+            raise GuardrailViolationError(
+                "HOST_SAFETY_CONFLICT",
+                "Cannot move group items into your personal cart because some items conflict with your profile: "
+                + " | ".join(blocked_for_host[:3]),
+            )
 
         cart = self.carts.get_or_create_cart(host_user_id, for_update=True)
         self.carts.clear_items(cart)
         cart.restaurant_id = rest.id
         for dish_id, qty in qty_by_dish.items():
-            self.db.add(CartItem(cart_id=cart.id, dish_id=dish_id, quantity=min(qty, self.settings.max_item_quantity)))
+            self.db.add(CartItem(cart_id=cart.id, dish_id=dish_id, quantity=qty))
         cart.version += 1
 
         group.status = "LOCKED"
@@ -390,8 +442,8 @@ class GroupOrderService:
         group = self._get_group_by_code(share_code, for_update=True)
         if group.host_user_id != host_user_id:
             raise ForbiddenError("Only the group order host can cancel this group order.")
-        if group.status == "CANCELLED":
-            raise ConflictError("GROUP_ALREADY_CANCELLED", "Group order is already cancelled.")
+        if group.status != "OPEN":
+            raise ConflictError("GROUP_NOT_OPEN", f"Cannot cancel a group order that is already {group.status}.")
         group.status = "CANCELLED"
         self.db.commit()
         return self._serialize(group, viewer_user_id=host_user_id)

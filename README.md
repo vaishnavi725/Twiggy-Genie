@@ -136,8 +136,8 @@ cd frontend; npm test; npm run build
 ```
 
 **Recorded Results (verified on latest `main`):**
-- **Backend `pytest`:** `71 passed, 1 skipped` *(72 collected; Postgres 16 concurrency test skips when local Docker Desktop is stopped; runs against live Postgres with `POSTGRES_TEST_URL`)*
-- **Frontend `vitest` & build:** `12 test files passed, 36 / 36 tests passed`; `tsc -b && vite build` passed
+- **Backend `pytest`:** `73 passed, 1 skipped` *(74 collected; Postgres 16 concurrency test skips when local Docker Desktop is stopped; runs against live Postgres with `POSTGRES_TEST_URL`)*
+- **Frontend `vitest` & build:** `12 test files passed, 37 / 37 tests passed`; `tsc -b && vite build` passed
 - **Multi-Turn Evaluation (`python -m app.evaluations.multiturn_eval`):** **`11 / 11 PASSED`** (covers `"add the first one"`, duplicate-add guard, `"swap the paneer for something less spicy"` qty/budget preservation, no-option fallback, follow-up qty guard, `"checkout"` → `"yes"`, high-value `> ₹2,000`, cross-city block)
 - **25-Request Curated Suite (`backend/app/evaluations/reports/eval_report_25.md`):**
   - LLM Polish Enabled: `False` *(deterministic path)*

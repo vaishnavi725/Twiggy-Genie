@@ -6,6 +6,7 @@ Time-of-day and weather act strictly as soft ranking cues.
 
 from __future__ import annotations
 
+import math
 import threading
 import time
 from typing import Any
@@ -21,11 +22,12 @@ from app.core.normalization import DEFAULT_CITY_COORDS, normalize_city
 from app.guardrails.allergen import evaluate_allergen_safety
 from app.guardrails.diet import evaluate_diet_safety
 from app.repositories.user_repo import UserRepository
-from app.services.eta_service import calculate_eta_minutes, resolve_user_location
+from app.services.eta_service import haversine_km, resolve_user_location
 
 WEATHER_CACHE_TTL_SECONDS = 900.0  # 15 minutes
+WEATHER_FAILURE_TTL_SECONDS = 60.0  # negative-cache failures to prevent 2.5s stalls
 _weather_lock = threading.Lock()
-_weather_cache: dict[str, tuple[float, str, float | None]] = {}
+_weather_cache: dict[str, tuple[float, float, str | None, float | None, str]] = {}
 
 VALID_WEATHER = frozenset({"rainy", "hot", "cold", "clear"})
 
@@ -94,8 +96,8 @@ def fetch_city_weather(city: str) -> tuple[str | None, float | None, str]:
     now = time.monotonic()
     with _weather_lock:
         cached = _weather_cache.get(canon)
-        if cached and (now - cached[0]) < WEATHER_CACHE_TTL_SECONDS:
-            return cached[1], cached[2], "open_meteo"
+        if cached and (now - cached[0]) < cached[1]:
+            return cached[2], cached[3], cached[4]
 
     try:
         resp = httpx.get(
@@ -116,9 +118,11 @@ def fetch_city_weather(city: str) -> tuple[str | None, float | None, str]:
         code = int(code_raw) if code_raw is not None else 0
         cond = _map_wmo_weather(code, temp_c)
         with _weather_lock:
-            _weather_cache[canon] = (now, cond, temp_c)
+            _weather_cache[canon] = (now, WEATHER_CACHE_TTL_SECONDS, cond, temp_c, "open_meteo")
         return cond, temp_c, "open_meteo"
     except Exception:
+        with _weather_lock:
+            _weather_cache[canon] = (now, WEATHER_FAILURE_TTL_SECONDS, None, None, "unavailable")
         return None, None, "unavailable"
 
 
@@ -178,14 +182,18 @@ class SuggestionsService:
 
         snap = get_catalog_snapshot(self.db)
         addr = self.users.get_default_address(user_id)
+        # Only use saved address coordinates if the address is in the requested city;
+        # otherwise fall back to the requested city's centroid so ETAs are accurate.
+        addr_in_city = bool(addr and normalize_city(addr.city) == eff_city)
         u_lat, u_lng, _, _ = resolve_user_location(
-            address_lat=addr.lat if addr else None,
-            address_lng=addr.lng if addr else None,
-            address_text=addr.line1 if addr else None,
+            address_lat=addr.lat if addr_in_city and addr else None,
+            address_lng=addr.lng if addr_in_city and addr else None,
+            address_text=addr.line1 if addr_in_city and addr else None,
             profile_city=eff_city,
         )
 
         delivery_fee = self.settings.delivery_fee_inr
+        speed = self.settings.delivery_speed_kmh
         budget = profile.default_budget
         city_rests = [r for r in snap.restaurants if r.city == eff_city]
 
@@ -206,13 +214,8 @@ class SuggestionsService:
                 # Permanently closed restaurants are never suggested
                 continue
 
-            eta_min, _ = calculate_eta_minutes(
-                rest_lat=rest.lat,
-                rest_lng=rest.lng,
-                user_lat=u_lat,
-                user_lng=u_lng,
-                max_prep_minutes=0,
-            )
+            dist_km = haversine_km(rest.lat, rest.lng, u_lat, u_lng)
+            travel_minutes = (dist_km / speed) * 60.0 if speed > 0 else 0.0
             for dish in snap.dishes_by_rest.get(rest.id, ()):
                 d_res = evaluate_diet_safety(
                     dish_name=dish.name,
@@ -252,7 +255,7 @@ class SuggestionsService:
                     why_bits.append("light & mild")
 
                 why = ", ".join(why_bits[:2]) or f"top-rated {rest.cuisine}"
-                dish_eta = eta_min + dish.prep_minutes
+                dish_eta = max(1, int(math.ceil(dish.prep_minutes + travel_minutes)))
                 scored.append(
                     (
                         score,
