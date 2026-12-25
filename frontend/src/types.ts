@@ -193,3 +193,75 @@ export interface ChatMessage {
   events?: StreamEvent[]
   recommendations?: RecommendationSummary[]
 }
+
+export interface ContextualSuggestionItem {
+  dish_id: string
+  dish_name: string
+  restaurant_id: string
+  restaurant_name: string
+  cuisine: string
+  veg_type: 'veg' | 'egg' | 'nonveg'
+  jain_friendly: boolean
+  spice_level: number
+  price: number
+  estimated_total: number
+  rating: number
+  eta_minutes: number
+  is_orderable_now: boolean
+  why: string
+}
+
+export interface ContextualSuggestionsResponse {
+  city: string
+  ist_time: string
+  daypart: string
+  daypart_label: string
+  weather_condition: string | null
+  temperature_c: number | null
+  weather_source: string
+  headline: string
+  reason: string
+  is_after_hours: boolean
+  suggestions: ContextualSuggestionItem[]
+}
+
+export interface GroupOrderItem {
+  id: string
+  participant_name: string
+  is_mine: boolean
+  dish_id: string
+  dish_name: string
+  unit_price: number
+  quantity: number
+  line_total: number
+}
+
+export interface GroupOrderParticipant {
+  name: string
+  item_count: number
+  subtotal: number
+  items: GroupOrderItem[]
+}
+
+export interface GroupOrder {
+  id: string
+  share_code: string
+  share_path: string
+  title: string
+  restaurant_id: string
+  restaurant_name: string
+  restaurant_city: string
+  is_orderable_now: boolean
+  open_status_reason: string
+  status: 'OPEN' | 'LOCKED' | 'CANCELLED'
+  is_expired: boolean
+  is_host: boolean
+  items: GroupOrderItem[]
+  participants: GroupOrderParticipant[]
+  item_count: number
+  subtotal: number
+  delivery_fee: number
+  total_amount: number
+  expires_at: string
+  created_at: string
+}

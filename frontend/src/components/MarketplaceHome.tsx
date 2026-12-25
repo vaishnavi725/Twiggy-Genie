@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Clock,
+  CloudRain,
   Lock,
   MapPin,
   Search,
@@ -8,10 +9,19 @@ import {
   SlidersHorizontal,
   Sparkles,
   Star,
+  Sun,
 } from 'lucide-react'
 import { api } from '../lib/api'
 import { buildFoodSvgFallback, getCuisineImage } from '../lib/foodImages'
-import type { Profile, Restaurant } from '../types'
+import type { ContextualSuggestionsResponse, Profile, Restaurant } from '../types'
+
+const WEATHER_OPTIONS = [
+  { id: 'auto', label: 'Auto' },
+  { id: 'rainy', label: 'Rainy' },
+  { id: 'hot', label: 'Hot' },
+  { id: 'cold', label: 'Cool' },
+  { id: 'clear', label: 'Clear' },
+] as const
 
 const CITIES = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune']
 const CUISINES = [
@@ -52,7 +62,24 @@ export function MarketplaceHome({ profile, onOpenRestaurant, onAskGenie }: Props
   const [restaurants, setRestaurants] = useState<Restaurant[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [weatherMode, setWeatherMode] = useState<string>('auto')
+  const [suggestions, setSuggestions] = useState<ContextualSuggestionsResponse | null>(null)
   const reqRef = useRef(0)
+
+  useEffect(() => {
+    let active = true
+    void api
+      .getSuggestions({ city, weather: weatherMode, limit: 4 })
+      .then((res) => {
+        if (active) setSuggestions(res)
+      })
+      .catch(() => {
+        if (active) setSuggestions(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [city, weatherMode])
 
   const displayName = (profile.full_name || '').trim() || profile.email.split('@')[0]
 
@@ -213,6 +240,82 @@ export function MarketplaceHome({ profile, onOpenRestaurant, onAskGenie }: Props
       </section>
 
       {/* Filters & Sorting Bar (real backend API filters) */}
+      {suggestions && suggestions.suggestions.length > 0 && (
+        <section
+          aria-label="Time of day and weather suggestions"
+          data-testid="contextual-suggestions-section"
+          className="rounded-3xl border border-steel bg-surface p-4 shadow-sm sm:p-5"
+        >
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="tabular-mono flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-[0.08em] text-molten">
+                <span className="inline-flex items-center gap-1 rounded-full bg-molten-soft px-2.5 py-0.5">
+                  {suggestions.weather_condition === 'rainy' ? (
+                    <CloudRain className="h-3 w-3" />
+                  ) : (
+                    <Sun className="h-3 w-3" />
+                  )}
+                  {suggestions.daypart_label} • {suggestions.ist_time} IST
+                </span>
+                {suggestions.weather_condition && (
+                  <span className="rounded-full bg-surface-raised px-2.5 py-0.5 text-bone-muted">
+                    {suggestions.weather_condition}
+                    {suggestions.temperature_c !== null ? ` ${suggestions.temperature_c.toFixed(0)}°C` : ''}
+                  </span>
+                )}
+              </div>
+              <h2 className="mt-1 font-display text-xl font-bold text-bone">{suggestions.headline}</h2>
+            </div>
+
+            <div className="flex flex-wrap gap-1" role="group" aria-label="Weather preference">
+              {WEATHER_OPTIONS.map((w) => (
+                <button
+                  key={w.id}
+                  type="button"
+                  data-testid={`weather-pill-${w.id}`}
+                  aria-pressed={weatherMode === w.id}
+                  onClick={() => setWeatherMode(w.id)}
+                  className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold transition ${
+                    weatherMode === w.id
+                      ? 'border-molten bg-molten text-white'
+                      : 'border-steel bg-canvas text-bone-muted hover:border-molten/60'
+                  }`}
+                >
+                  {w.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            {suggestions.suggestions.map((item) => (
+              <button
+                key={item.dish_id}
+                type="button"
+                onClick={() => onAskGenie(item.dish_name)}
+                className="flex flex-col justify-between rounded-2xl border border-steel bg-canvas p-3 text-left transition hover:border-molten/70"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-xs font-bold text-bone">{item.dish_name}</span>
+                    <span className="tabular-mono shrink-0 text-xs font-bold text-emeraldv">₹{item.price}</span>
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-bone-muted">
+                    {item.restaurant_name} • {item.cuisine}
+                  </div>
+                </div>
+                <div className="mt-2 flex items-center justify-between gap-1 text-[10px]">
+                  <span className="truncate font-medium text-molten">{item.why}</span>
+                  <span className="tabular-mono shrink-0 text-bone-dim">
+                    {item.is_orderable_now ? `~${item.eta_minutes}m` : 'After hours'}
+                  </span>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       <section
         aria-label="Filters and sorting"
         className="flex flex-wrap items-center gap-2 rounded-2xl border border-steel bg-surface px-3.5 py-2.5 shadow-sm"

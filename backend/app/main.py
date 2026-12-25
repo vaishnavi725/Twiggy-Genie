@@ -13,10 +13,12 @@ from app.api.routes import (
     cart,
     chat,
     evaluation,
+    group_orders,
     health,
     menus,
     orders,
     restaurants,
+    suggestions,
     users,
 )
 from app.core.config import get_settings
@@ -115,6 +117,8 @@ def create_app() -> FastAPI:
     app.include_router(cart.router)
     app.include_router(orders.router)
     app.include_router(chat.router)
+    app.include_router(suggestions.router)
+    app.include_router(group_orders.router)
 
     # Remote Streamable HTTP MCP Server at /mcp (protected by MCPBearerAuthMiddleware)
     app.mount("/mcp", mcp_asgi_app)

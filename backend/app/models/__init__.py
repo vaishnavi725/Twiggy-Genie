@@ -1,4 +1,4 @@
-"""ORM model exports so Alembic and metadata.create_all see all 17 tables."""
+"""ORM model exports so Alembic and metadata.create_all see all 19 tables."""
 
 from app.models.agent import AuditLog, Conversation, Message
 from app.models.catalog import (
@@ -15,6 +15,7 @@ from app.models.commerce import (
     OrderItem,
     OrderStatusHistory,
 )
+from app.models.group_order import GroupOrder, GroupOrderItem
 from app.models.user import Address, Preference, Profile, User
 
 __all__ = [
@@ -35,4 +36,6 @@ __all__ = [
     "Conversation",
     "Message",
     "AuditLog",
+    "GroupOrder",
+    "GroupOrderItem",
 ]

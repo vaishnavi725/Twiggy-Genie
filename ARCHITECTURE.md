@@ -43,7 +43,7 @@ flowchart LR
     API -.-> REDIS
 ```
 
-## 2. Database ER Diagram (17 App Tables + `alembic_version`)
+## 2. Database ER Diagram (19 App Tables + `alembic_version`)
 ```mermaid
 erDiagram
     users ||--|| profiles : has
@@ -54,14 +54,20 @@ erDiagram
     users ||--o{ order_confirmations : receives
     users ||--o{ conversations : starts
     users ||--o{ audit_logs : generates
+    users ||--o{ group_orders : hosts
 
     restaurants ||--o{ dishes : serves
+    restaurants ||--o{ group_orders : scopes
     dishes ||--o{ dish_allergens : lists
     dishes ||--o{ dietary_classifications : tagged_with
 
     carts ||--o{ cart_items : contains
     restaurants ||--o{ carts : scoped_to
     dishes ||--o{ cart_items : referenced_by
+
+    group_orders ||--o{ group_order_items : contains
+    users ||--o{ group_order_items : contributes
+    dishes ||--o{ group_order_items : referenced_by
 
     orders ||--o{ order_items : contains
     orders ||--o{ order_status_history : tracks
@@ -85,6 +91,8 @@ erDiagram
 7. **Injectable IST clock (`app/core/clock.py`):** Correctly evaluates `10:00-23:00` and midnight-crossing `18:00-02:00` ranges in `Asia/Kolkata`, injectable in tests via FastAPI `dependency_overrides` and `set_mcp_runtime`. Production always uses the real IST system clock (no fake clock in production).
 8. **Authenticated per-user order SSE (`app/core/order_events.py`, `GET /api/orders/stream`):** `OrderService` publishes `order_update` events to an in-process thread-safe `OrderEventHub` keyed strictly by `user_id` after every commit (`place_order`, `cancel_order`, `transition_status`). The SSE route requires a Bearer JWT, sends an initial `order_snapshot`, releases the DB session before streaming, emits `: ping` keepalives, and unsubscribes on disconnect. The frontend reconnects with backoff (`1s → 15s`) and falls back to 10s polling only while disconnected.
 9. **Client-side Voice Ordering (`frontend/src/lib/voice.ts`):** Uses browser Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`) and `speechSynthesis` (muted ON by default). Transcripts populate the editable input and never auto-send or auto-place orders. Zero backend or MCP changes.
+10. **Group Orders (`app/services/group_order_service.py`, `app/api/routes/group_orders.py`):** Authenticated shared-link group carts (`/group/<share_code>`) backed by RLS-protected `group_orders` and `group_order_items`. Every added item is checked against **that participant's own** diet, allergens (blank=`UNKNOWN`), and IST open hours. Only the item owner or host may remove an item, and only the host may lock/import aggregated quantities into their personal cart (`preview` → explicit confirmation; never auto-places) or cancel.
+11. **Contextual Suggestions (`app/services/suggestions_service.py`, `app/api/routes/suggestions.py`):** Ranks diet-, allergen-, and budget-safe dishes softly by IST meal slot (`breakfast`/`lunch`/`snacks`/`dinner`/`late_night`) and optional Open-Meteo live weather (`15m` in-memory cache, `2.5s` timeout, honest `"unavailable"` fallback) or manual weather selection. Hard safety rules always execute first and cannot be overridden.
 
 ## 4. Multi-Agent, RAG, AI Usage & Trade-Offs
 1. **Multi-agent orchestration (`app/agents/genie_agent.py`):** A minimal 4-node **LangGraph** router (`planner` → `search_agent` → `order_agent`, or `END` on clarification/refusal) was chosen over a free-form ReAct loop because it is deterministic, easy to trace in the chat UI, and simple to explain in an interview.

@@ -27,20 +27,27 @@ def test_normalized_database_url_supabase_and_schemes() -> None:
 
 
 def test_rls_migration_covers_all_models_with_zero_public_policies() -> None:
-    mig_path = Path(__file__).resolve().parents[2] / "alembic" / "versions" / "0002_enable_rls_all_tables.py"
-    source = mig_path.read_text(encoding="utf-8")
+    mig_dir = Path(__file__).resolve().parents[2] / "alembic" / "versions"
+    mig_0002 = mig_dir / "0002_enable_rls_all_tables.py"
+    mig_0004 = mig_dir / "0004_group_orders.py"
+    source_0002 = mig_0002.read_text(encoding="utf-8")
+    source_0004 = mig_0004.read_text(encoding="utf-8")
 
     # Import APP_TABLES cleanly without running Alembic online
     import importlib.util
 
-    spec = importlib.util.spec_from_file_location("mig_0002", mig_path)
+    spec = importlib.util.spec_from_file_location("mig_0002", mig_0002)
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
 
+    covered_tables = set(mod.APP_TABLES) | {"group_orders", "group_order_items"}
     model_tables = set(Base.metadata.tables.keys())
-    assert set(mod.APP_TABLES) == model_tables
-    assert len(mod.APP_TABLES) == 17
-    assert "ENABLE ROW LEVEL SECURITY" in source
-    assert "FORCE ROW LEVEL SECURITY" not in source
-    assert "CREATE POLICY" not in source.upper()
+    assert covered_tables == model_tables
+    assert len(model_tables) == 19
+    assert "ENABLE ROW LEVEL SECURITY" in source_0002
+    assert 'ALTER TABLE "group_orders" ENABLE ROW LEVEL SECURITY' in source_0004
+    assert 'ALTER TABLE "group_order_items" ENABLE ROW LEVEL SECURITY' in source_0004
+    assert "FORCE ROW LEVEL SECURITY" not in source_0002
+    assert "CREATE POLICY" not in source_0002.upper()
+    assert "CREATE POLICY" not in source_0004.upper()

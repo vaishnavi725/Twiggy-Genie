@@ -2,8 +2,10 @@ import type {
   Address,
   AgentStep,
   CartSummary,
+  ContextualSuggestionsResponse,
   ConversationSummary,
   Dish,
+  GroupOrder,
   OrderPreview,
   OrderRecord,
   Profile,
@@ -142,6 +144,35 @@ export const api = {
   listOrders: () => apiFetch<OrderRecord[]>('/api/orders'),
   cancelOrder: (orderId: string, reason = 'Cancelled by user') =>
     apiFetch<OrderRecord>(`/api/orders/${orderId}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
+
+  getSuggestions: (params: { city?: string; weather?: string; limit?: number } = {}) => {
+    const qs = new URLSearchParams()
+    if (params.city) qs.set('city', params.city)
+    if (params.weather) qs.set('weather', params.weather)
+    if (params.limit) qs.set('limit', String(params.limit))
+    return apiFetch<ContextualSuggestionsResponse>(`/api/suggestions?${qs.toString()}`)
+  },
+
+  createGroupOrder: (restaurant_id: string, title = 'Group Order') =>
+    apiFetch<GroupOrder>('/api/group-orders', {
+      method: 'POST',
+      body: JSON.stringify({ restaurant_id, title }),
+    }),
+  listGroupOrders: () => apiFetch<GroupOrder[]>('/api/group-orders'),
+  getGroupOrder: (shareCode: string) => apiFetch<GroupOrder>(`/api/group-orders/${shareCode}`),
+  addGroupOrderItem: (shareCode: string, dish_id: string, quantity = 1) =>
+    apiFetch<GroupOrder>(`/api/group-orders/${shareCode}/items`, {
+      method: 'POST',
+      body: JSON.stringify({ dish_id, quantity }),
+    }),
+  removeGroupOrderItem: (shareCode: string, itemId: string) =>
+    apiFetch<GroupOrder>(`/api/group-orders/${shareCode}/items/${itemId}`, { method: 'DELETE' }),
+  importGroupToCart: (shareCode: string) =>
+    apiFetch<{ group: GroupOrder; cart: CartSummary }>(`/api/group-orders/${shareCode}/import-to-cart`, {
+      method: 'POST',
+    }),
+  cancelGroupOrder: (shareCode: string) =>
+    apiFetch<GroupOrder>(`/api/group-orders/${shareCode}/cancel`, { method: 'POST' }),
 
   async streamOrders(handlers: {
     signal: AbortSignal

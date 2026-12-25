@@ -9,6 +9,8 @@ describe('BP-03 deep link routing', () => {
     expect(resolveViewFromPath('/genie')).toBe('chat')
     expect(resolveViewFromPath('/discover')).toBe('discover')
     expect(resolveViewFromPath('/restaurants')).toBe('discover')
+    expect(resolveViewFromPath('/group')).toBe('group')
+    expect(resolveViewFromPath('/group/TEAM42')).toBe('group')
     expect(resolveViewFromPath('/orders')).toBe('orders')
     expect(resolveViewFromPath('/orders/')).toBe('orders')
     expect(resolveViewFromPath('/profile')).toBe('profile')

@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   Sparkles,
   User,
+  Users,
 } from 'lucide-react'
 import { api, getStoredToken, setStoredToken } from './lib/api'
 import { useI18n } from './i18n'
@@ -34,6 +35,9 @@ const OrdersPage = lazy(() =>
 const ProfilePage = lazy(() =>
   import('./components/ProfilePage').then((m) => ({ default: m.ProfilePage })),
 )
+const GroupOrderPage = lazy(() =>
+  import('./components/GroupOrderPage').then((m) => ({ default: m.GroupOrderPage })),
+)
 
 function RouteSkeleton() {
   return (
@@ -48,9 +52,9 @@ function RouteSkeleton() {
   )
 }
 
-type View = 'home' | 'chat' | 'discover' | 'orders' | 'profile'
+type View = 'home' | 'chat' | 'discover' | 'group' | 'orders' | 'profile'
 
-const VALID_VIEWS: View[] = ['home', 'chat', 'discover', 'orders', 'profile']
+const VALID_VIEWS: View[] = ['home', 'chat', 'discover', 'group', 'orders', 'profile']
 
 export function resolveViewFromPath(pathname: string): View | null {
   const clean = pathname.replace(/\/+$/, '').toLowerCase()
@@ -58,9 +62,15 @@ export function resolveViewFromPath(pathname: string): View | null {
   if (clean === '/home') return 'home'
   if (clean === '/chat' || clean === '/genie') return 'chat'
   if (clean === '/discover' || clean === '/restaurants') return 'discover'
+  if (clean === '/group' || clean.startsWith('/group/')) return 'group'
   if (clean === '/orders') return 'orders'
   if (clean === '/profile') return 'profile'
   return null
+}
+
+function extractGroupCodeFromPath(pathname: string): string | null {
+  const m = pathname.match(/^\/group\/([A-Za-z0-9_-]+)\/?$/)
+  return m ? m[1] : null
 }
 
 export function pathForView(view: View): string {
@@ -104,6 +114,9 @@ export function App() {
   const [playIntroSequence, setPlayIntroSequence] = useState<boolean>(false)
   const [pendingChatDraft, setPendingChatDraft] = useState<string>('')
   const [pendingRestaurantId, setPendingRestaurantId] = useState<string | null>(null)
+  const [groupShareCode, setGroupShareCode] = useState<string | null>(() =>
+    typeof window !== 'undefined' ? extractGroupCodeFromPath(window.location.pathname) : null,
+  )
   const [view, setView] = useState<View>('home')
   const [profile, setProfile] = useState<Profile | null>(null)
   const [cart, setCart] = useState<CartSummary | null>(null)
@@ -128,6 +141,8 @@ export function App() {
         window.location.hash.length > 0
       if (isDeepLink) {
         const targetView = deepView || 'chat'
+        const gCode = extractGroupCodeFromPath(window.location.pathname)
+        if (gCode) setGroupShareCode(gCode)
         setPlayIntroSequence(false)
         setView(targetView)
         writeStoredView(me.user_id, targetView)
@@ -182,11 +197,11 @@ export function App() {
   useEffect(() => {
     if (!profile) return
     writeStoredView(profile.user_id, view)
-    const nextPath = pathForView(view)
+    const nextPath = view === 'group' && groupShareCode ? `/group/${groupShareCode}` : pathForView(view)
     if (window.location.pathname !== nextPath) {
       window.history.pushState({ view }, '', nextPath)
     }
-  }, [profile, view])
+  }, [profile, view, groupShareCode])
 
   useEffect(() => {
     const onPopState = () => {
@@ -234,6 +249,7 @@ export function App() {
     { id: 'home', label: t('navHome'), icon: Home },
     { id: 'chat', label: t('navGenie'), icon: MessageSquare },
     { id: 'discover', label: t('navDiscover'), icon: Compass },
+    { id: 'group', label: 'Group', icon: Users },
     { id: 'orders', label: t('navOrders'), icon: Package },
     { id: 'profile', label: t('navProfile'), icon: User },
   ]
@@ -338,6 +354,17 @@ export function App() {
                 initialRestaurantId={pendingRestaurantId}
                 onInitialRestaurantConsumed={handleRestaurantConsumed}
                 onOpenCartPreview={() => setView('chat')}
+              />
+            )}
+            {view === 'group' && (
+              <GroupOrderPage
+                profile={profile}
+                initialShareCode={groupShareCode}
+                onShareCodeChange={setGroupShareCode}
+                onCartImported={(nextCart) => {
+                  setCart(nextCart)
+                  setView('chat')
+                }}
               />
             )}
             {view === 'orders' && <OrdersPage />}

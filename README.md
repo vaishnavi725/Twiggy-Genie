@@ -6,7 +6,7 @@ Production-style AI food-ordering platform with hard backend safety guardrails, 
 - **Backend API (Fly.io `fra`):** `https://twiggy-genie-api-vk.fly.dev`
 - **Health Check:** `https://twiggy-genie-api-vk.fly.dev/health`
 - **Remote MCP (Streamable HTTP, Bearer JWT):** `https://twiggy-genie-api-vk.fly.dev/mcp/`
-- **Database:** Supabase PostgreSQL (`eu-west-1`, default-deny RLS enabled on all 17 app tables + `alembic_version` = 18 total)
+- **Database:** Supabase PostgreSQL (`eu-west-1`, default-deny RLS enabled on all 19 app tables + `alembic_version` = 20 total)
 - **Frontend (Vercel):** `https://twiggy-genie-w6zy.vercel.app/` (uses `frontend/vercel.json` to proxy `/api/*`, `/mcp/*`, and `/health` to Fly.io)
 
 ## Key Features & Improvements
@@ -17,6 +17,8 @@ Production-style AI food-ordering platform with hard backend safety guardrails, 
 - **Hybrid Semantic Menu RAG (`backend/app/agents/menu_rag.py`):** Offline pure-Python BM25 + character 3-gram cosine + culinary concept expansion over dish names, cuisines, sanitized descriptions, and dietary/spice facets. **Hard backend filters always run after retrieval — RAG can never override diet, allergens, budget, ETA, or open hours.**
 - **Multi-Agent Architecture over MCP (`backend/app/mcp/executor.py`):** `Planner` routes requests to `Search Agent` (`search_restaurants`, `get_menu`) and `Order Agent` (`add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`). A deterministic **`CartSafetyGate`** (`backend/app/guardrails/cart_gate.py`) runs before every cart mutation. Zero orders are placed without user confirmation (`> ₹2,000` requires an extra hold check).
 - **Voice Ordering (Web Speech API, client-side):** Mic button beside the chat input transcribes speech in the selected language (`en-IN`, `hi-IN`, `kn-IN`, `ta-IN`, `te-IN`, `mr-IN`) into the editable input without auto-sending. Replies and order previews are read aloud via `speechSynthesis` with a **mute toggle ON by default**. Shows listening, error, and permission-denied states, and hides the mic cleanly in unsupported browsers. Never places orders without an explicit `"yes"` the user sees and sends.
+- **Group Orders (Shared Link, `/group/<share_code>`):** Authenticated friends open a shared link to add items from the group's restaurant, each validated against **their own** diet, allergens (blank=`UNKNOWN`), and IST open hours. Friends can remove only their own items; only the host can lock/import aggregated quantities into their personal cart (`preview` → explicit confirm; never auto-places) or cancel. Backed by RLS-protected `group_orders` and `group_order_items` tables (`/api/group-orders`).
+- **Time-of-Day (IST) & Weather Suggestions (`GET /api/suggestions`):** Home screen strip (`"Picked for Right Now"`) ranks diet-, allergen-, and budget-safe dishes softly by IST meal slot (`breakfast`/`lunch`/`snacks`/`dinner`/`late_night`) and live Open-Meteo weather (15-min cache, 2.5s timeout, honest fallback) or manual weather pills (`Auto / Rainy / Hot / Cool / Clear`). Hard safety filters always run first.
 
 ## Feature Status
 | Feature | Status | Notes |
@@ -28,6 +30,8 @@ Production-style AI food-ordering platform with hard backend safety guardrails, 
 | Multi-Agent Chat & SSE Tool Trace | Ready | `Planner` → `Search Agent` → `Safety Gate` → `Order Agent` |
 | 6 Languages (UI + chat) | Ready | English, Hindi, Kannada, Tamil, Telugu, Marathi |
 | Voice Ordering (STT + TTS) | Ready (manual audio pending) | Verified in Vitest mocks & Chromium UI/permission-denied/Android emulation; physical mic audio capture & speaker playback not yet manually recorded |
+| Group Orders (shared link) | Ready | `/group/<code>`, per-participant diet/allergen/hours checks, host-only import-to-cart (no auto-place) & cancel, RLS enabled |
+| Time-of-Day & Weather Suggestions | Ready | IST dayparts + optional Open-Meteo live weather (15m cache, fallback) & manual pills; hard safety always enforced |
 
 ## Verified Dataset (`data/`)
 - `restaurants.csv` / `.json`: **120** restaurants (`R001`–`R120`), 20 each in Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune. **9** permanently closed (`is_open=False`), **99** daytime (`10:00-23:00` IST), **12** late-night (`18:00-02:00` IST), **8** prompt-injection flagged (`R007, R023, R041, R058, R077, R096, R111, R118`). All orders are blocked outside real IST operating hours (no fake clock in production).
@@ -132,8 +136,8 @@ cd frontend; npm test; npm run build
 ```
 
 **Recorded Results (verified on latest `main`):**
-- **Backend `pytest`:** `69 passed, 1 skipped` *(70 collected; Postgres 16 concurrency test skips when local Docker Desktop is stopped; runs against live Postgres with `POSTGRES_TEST_URL`)*
-- **Frontend `vitest` & build:** `11 test files passed, 34 / 34 tests passed`; `tsc -b && vite build` passed
+- **Backend `pytest`:** `71 passed, 1 skipped` *(72 collected; Postgres 16 concurrency test skips when local Docker Desktop is stopped; runs against live Postgres with `POSTGRES_TEST_URL`)*
+- **Frontend `vitest` & build:** `12 test files passed, 36 / 36 tests passed`; `tsc -b && vite build` passed
 - **Multi-Turn Evaluation (`python -m app.evaluations.multiturn_eval`):** **`11 / 11 PASSED`** (covers `"add the first one"`, duplicate-add guard, `"swap the paneer for something less spicy"` qty/budget preservation, no-option fallback, follow-up qty guard, `"checkout"` → `"yes"`, high-value `> ₹2,000`, cross-city block)
 - **25-Request Curated Suite (`backend/app/evaluations/reports/eval_report_25.md`):**
   - LLM Polish Enabled: `False` *(deterministic path)*
