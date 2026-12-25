@@ -43,7 +43,7 @@ flowchart LR
     API -.-> REDIS
 ```
 
-## 2. Database ER Diagram (17 Tables)
+## 2. Database ER Diagram (17 App Tables + `alembic_version`)
 ```mermaid
 erDiagram
     users ||--|| profiles : has
@@ -82,7 +82,9 @@ erDiagram
 4. **Remote MCP Auth (`app/mcp/server.py`):** `MCPBearerAuthMiddleware` rejects missing/invalid JWTs with HTTP `401` before JSON-RPC dispatch and stores `user_id` in a `ContextVar` (tools never accept `user_id` as an argument).
 5. **Fresh `MCPServer` per app instance:** `mcp 2.x` allows `StreamableHTTPSessionManager.run()` only once per instance, so `build_mcp_mount()` constructs a clean pair per `create_app()`.
 6. **Prompt-injection defense (`app/guardrails/injection.py`):** All 8 flagged restaurants (`R007, R023, R041, R058, R077, R096, R111, R118`) and every other text field are sanitized and wrapped inside `<untrusted_data>` tags when passed to any LLM.
-7. **Injectable IST clock (`app/core/clock.py`):** Correctly evaluates `10:00-23:00` and midnight-crossing `18:00-02:00` ranges in `Asia/Kolkata`, injectable in tests via FastAPI `dependency_overrides` and `set_mcp_runtime`.
+7. **Injectable IST clock (`app/core/clock.py`):** Correctly evaluates `10:00-23:00` and midnight-crossing `18:00-02:00` ranges in `Asia/Kolkata`, injectable in tests via FastAPI `dependency_overrides` and `set_mcp_runtime`. Production always uses the real IST system clock (no fake clock in production).
+8. **Authenticated per-user order SSE (`app/core/order_events.py`, `GET /api/orders/stream`):** `OrderService` publishes `order_update` events to an in-process thread-safe `OrderEventHub` keyed strictly by `user_id` after every commit (`place_order`, `cancel_order`, `transition_status`). The SSE route requires a Bearer JWT, sends an initial `order_snapshot`, releases the DB session before streaming, emits `: ping` keepalives, and unsubscribes on disconnect. The frontend reconnects with backoff (`1s → 15s`) and falls back to 10s polling only while disconnected.
+9. **Client-side Voice Ordering (`frontend/src/lib/voice.ts`):** Uses browser Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`) and `speechSynthesis` (muted ON by default). Transcripts populate the editable input and never auto-send or auto-place orders. Zero backend or MCP changes.
 
 ## 4. Multi-Agent, RAG, AI Usage & Trade-Offs
 1. **Multi-agent orchestration (`app/agents/genie_agent.py`):** A minimal 4-node **LangGraph** router (`planner` → `search_agent` → `order_agent`, or `END` on clarification/refusal) was chosen over a free-form ReAct loop because it is deterministic, easy to trace in the chat UI, and simple to explain in an interview.

@@ -6,11 +6,13 @@ Production-style AI food-ordering platform with hard backend safety guardrails, 
 - **Backend API (Fly.io `fra`):** `https://twiggy-genie-api-vk.fly.dev`
 - **Health Check:** `https://twiggy-genie-api-vk.fly.dev/health`
 - **Remote MCP (Streamable HTTP, Bearer JWT):** `https://twiggy-genie-api-vk.fly.dev/mcp/`
-- **Database:** Supabase PostgreSQL (`eu-west-1`, default-deny RLS enabled on all 18 tables)
+- **Database:** Supabase PostgreSQL (`eu-west-1`, default-deny RLS enabled on all 17 app tables + `alembic_version` = 18 total)
 - **Frontend (Vercel):** `https://twiggy-genie-w6zy.vercel.app/` (uses `frontend/vercel.json` to proxy `/api/*`, `/mcp/*`, and `/health` to Fly.io)
 
 ## Key Features & Improvements
-- **Illustrative Licensed Food Photos:** 24 distinct freely licensed Wikimedia Commons photos (`3` per cuisine across 8 cuisines) stored in `frontend/public/images/` and attributed in [ATTRIBUTION.md](frontend/public/images/ATTRIBUTION.md). Marked as **illustrative** because the supplied dataset has no images.
+- **Illustrative Licensed Food Photos:** 24 distinct freely licensed Wikimedia Commons cuisine photos (`3` per cuisine across 8 cuisines) plus `hero-pizza.jpg` stored in `frontend/public/images/` and attributed in [ATTRIBUTION.md](frontend/public/images/ATTRIBUTION.md). Marked as **illustrative** because the supplied dataset has no images.
+- **Sign-up & Demo Login (`AuthPage.tsx`):** Single card with **Sign in / Create account** toggle supporting full name, email, password, confirm password, all 6 dataset cities, 4 diets, 7 allergens (`+ None`), and default budget, alongside the 3 isolated demo accounts.
+- **Live Order Status over SSE (`GET /api/orders/stream`):** Authenticated per-user Server-Sent Events push `order_snapshot` and `order_update` (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` / `CANCELLED`) directly into chat with exponential reconnect backoff and 10s polling fallback.
 - **Clean User-Facing UI:** Left-aligned example prompts, internal IDs (`D0001`, `R001`, etc.) hidden from normal user-facing views (still passed strictly internally to MCP tools and duplicate-name handling), and inline **Agent pipeline + MCP tool calls** trace inside chat.
 - **Hybrid Semantic Menu RAG (`backend/app/agents/menu_rag.py`):** Offline pure-Python BM25 + character 3-gram cosine + culinary concept expansion over dish names, cuisines, sanitized descriptions, and dietary/spice facets. **Hard backend filters always run after retrieval — RAG can never override diet, allergens, budget, ETA, or open hours.**
 - **Multi-Agent Architecture over MCP (`backend/app/mcp/executor.py`):** `Planner` routes requests to `Search Agent` (`search_restaurants`, `get_menu`) and `Order Agent` (`add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`). A deterministic **`CartSafetyGate`** (`backend/app/guardrails/cart_gate.py`) runs before every cart mutation. Zero orders are placed without user confirmation (`> ₹2,000` requires an extra hold check).
@@ -20,13 +22,15 @@ Production-style AI food-ordering platform with hard backend safety guardrails, 
 | Feature | Status | Notes |
 |---|---|---|
 | Commerce API & Safe Basket Guardrails | Ready | Diet, Jain, allergen (`blank = UNKNOWN`), budget, ETA, IST hours |
+| Sign-up (`Create account`) & 3 Demo Logins | Ready | Verified live on Vercel + Supabase with isolated carts, orders & addresses |
+| Live Order SSE (`GET /api/orders/stream`) | Ready | Bearer JWT, per-user isolation, auto-reconnect, 10s polling fallback |
 | Remote Streamable HTTP MCP (8 tools) | Ready | Bearer JWT, typed Pydantic output schemas, verified with MCP Inspector |
 | Multi-Agent Chat & SSE Tool Trace | Ready | `Planner` → `Search Agent` → `Safety Gate` → `Order Agent` |
 | 6 Languages (UI + chat) | Ready | English, Hindi, Kannada, Tamil, Telugu, Marathi |
-| Voice Ordering (STT + TTS) | Ready | Browser Web Speech API + `speechSynthesis`, muted by default, no backend changes |
+| Voice Ordering (STT + TTS) | Ready (manual audio pending) | Verified in Vitest mocks & Chromium UI/permission-denied/Android emulation; physical mic audio capture & speaker playback not yet manually recorded |
 
 ## Verified Dataset (`data/`)
-- `restaurants.csv` / `.json`: **120** restaurants (`R001`–`R120`), 20 each in Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune. **9** closed (`is_open=False`), **12** late-night (`18:00-02:00` IST), **8** prompt-injection flagged (`R007, R023, R041, R058, R077, R096, R111, R118`).
+- `restaurants.csv` / `.json`: **120** restaurants (`R001`–`R120`), 20 each in Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune. **9** permanently closed (`is_open=False`), **99** daytime (`10:00-23:00` IST), **12** late-night (`18:00-02:00` IST), **8** prompt-injection flagged (`R007, R023, R041, R058, R077, R096, R111, R118`). All orders are blocked outside real IST operating hours (no fake clock in production).
 - `dishes.csv` / `.json`: **3,000** dishes (`D0001`–`D3000`, 25/restaurant). **875** blank allergens (treated as **UNKNOWN** and excluded for allergic users via one centralized policy), **768** Jain-friendly, `spice_level` `0`–`5`, **739** duplicate dish-name groups inside restaurants (always added by `dish_id`).
 - `intents.json`: **40** end-to-end evaluation intents.
 
@@ -127,11 +131,12 @@ cd backend; .venv\Scripts\python.exe -m app.evaluations.runner --suite 40
 cd frontend; npm test; npm run build
 ```
 
-**Recorded Results:**
-- **Backend `pytest`:** `35 passed, 1 skipped` *(Postgres 16 concurrency test skips when Docker Desktop is stopped; passed separately on live Postgres 16)*
-- **Frontend `vitest`:** `2 test files passed, 6 / 6 tests passed`
+**Recorded Results (verified on latest `main`):**
+- **Backend `pytest`:** `69 passed, 1 skipped` *(70 collected; Postgres 16 concurrency test skips when local Docker Desktop is stopped; runs against live Postgres with `POSTGRES_TEST_URL`)*
+- **Frontend `vitest` & build:** `11 test files passed, 34 / 34 tests passed`; `tsc -b && vite build` passed
+- **Multi-Turn Evaluation (`python -m app.evaluations.multiturn_eval`):** **`11 / 11 PASSED`** (covers `"add the first one"`, duplicate-add guard, `"swap the paneer for something less spicy"` qty/budget preservation, no-option fallback, follow-up qty guard, `"checkout"` → `"yes"`, high-value `> ₹2,000`, cross-city block)
 - **25-Request Curated Suite (`backend/app/evaluations/reports/eval_report_25.md`):**
-  - LLM Polish Enabled: `False` *(deterministic path; no API key configured locally)*
+  - LLM Polish Enabled: `False` *(deterministic path)*
   - **Task Success:** `25 / 25 (100.0%)`
   - **Violations:** `0` diet, `0` allergen/unknown, `0` budget, `0` confirmation, `0` injection, `0` wrong/closed restaurant, `0` wrong ETA
   - **Avg Agent Steps:** `3.56` | **Avg Tool/MCP Calls:** `1.68` | **Avg Latency:** `55.0 ms` | **Estimated LLM Cost:** `$0.000000`
@@ -139,12 +144,14 @@ cd frontend; npm test; npm run build
   - Clock: `2026-12-22T19:30:00+05:30` IST | LLM Polish Enabled: `False`
   - **Task Success:** `40 / 40 (100.0%)`
   - **Violations:** `0` diet, `0` allergen/unknown, `0` budget, `0` confirmation, `0` injection, `0` wrong/closed restaurant, `0` wrong ETA
-  - **Avg Agent Steps:** `3.6` | **Avg Tool/MCP Calls:** `1.75` | **Avg Latency:** `67.33 ms` | **Estimated LLM Cost:** `$0.000000`
+  - **Avg Agent Steps:** `3.6` | **Avg Tool/MCP Calls:** `1.75` | **Avg Latency:** `34.67 ms` | **Estimated LLM Cost:** `$0.000000`
   - Honest note: Requests whose exact dish or impossible ETA/budget cannot be satisfied (e.g., `"chicken biryani"` in Delhi/Pune, `"spicy lunch in 5 minutes"`, `"vegetarian meal under 50"`) honestly return `refuse_or_alternative` rather than fabricating items.
 
-## AI Usage & Trade-offs
+## Honest AI Usage Log & Trade-offs
+- **Development tooling:** Built iteratively with AI coding assistance (Antigravity) across architecture, backend services, React UI, Playwright/Vitest/pytest test authoring, and documentation. Every test result and live check in this repo was executed directly; failures (e.g., `intent_parser.py` overwriting `swap` intent with `discover`, Vercel `/mcp/` trailing-slash `405`, `OrderPreview` mock mismatch) were reproduced, fixed in code, and re-run.
 - **Zero fine-tuning:** No models are fine-tuned. All safety enforcement (diet, Jain, allergen/blank=`UNKNOWN`, budget, ETA, IST open hours, two-phase confirmation, injection sanitization) lives in deterministic backend Python code.
-- **Where AI / LLMs are used:** An optional Gemini/Groq model (via `GEMINI_API_KEY` / `GROQ_API_KEY`) only polishes already-verified factual replies inside `<untrusted_data>` framing. When no key is configured or an API errors, the app falls back cleanly to verified deterministic replies with zero fabricated traces.
+- **Runtime LLM usage:** An optional Gemini/Groq model (via `GEMINI_API_KEY` / `GROQ_API_KEY`) only polishes already-verified factual replies inside `<untrusted_data>` framing. When no key is configured or an API returns an error (local `.env` saw `404`/`403` on `gemini-2.5-flash`), the app falls back cleanly to verified deterministic replies with zero fabricated tool traces.
+- **Eval disclaimer:** All reported `25/25`, `40/40`, and `11/11` evaluation scores were run on the **deterministic path (`use_llm_polish=False`)**, not with live LLM polishing.
 - **Key trade-offs:** Local pure-Python hybrid RAG (BM25 + char n-grams + concept synonyms) keeps tests fast, offline, and free vs. hosting an external vector database; a compact 4-node LangGraph router (`planner` → `search_agent` / `order_agent`) avoids unpredictable free-form ReAct loops while keeping every agent step transparent.
 
 ## Docs
